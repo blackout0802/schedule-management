@@ -66,6 +66,7 @@ const orig = fs.readFileSync(CONFIG, 'utf8');
     console.log('NG  例外', err && err.message); fails++;
   } finally {
     fs.writeFileSync(CONFIG, orig);
+    await new Promise(r => setTimeout(r, 3000)); // 次のテストが、元に戻した設定を読めるように（待たないと、次の fldel のログインが Hub へ移って落ちた）
     if (b) await b.close();
     process.exit(fails ? 1 : 0);
   }
