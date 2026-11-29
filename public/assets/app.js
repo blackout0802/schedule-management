@@ -970,6 +970,10 @@
       var t = new Date(), inMonth = t.getFullYear() === S.year && t.getMonth() + 1 === S.month;
       S.wk = ymd(sundayOf(inMonth ? t : new Date(S.year, S.month - 1, 1)));
     }
+    if (sp === 'month' && S.span === 'week') { // 見ている週に今日があれば、今日の月に戻る（週の木曜で決めると、月末の週では次の月になり、今日が見えなくなる）
+      var td = new Date(), wa = parse(S.wk);
+      if (td >= wa && td < addDays(wa, 7)) { S.year = td.getFullYear(); S.month = td.getMonth() + 1; }
+    }
     S.span = sp; store('sched.span', sp);
     if (sp === 'week') syncMonthFromWeek();
     renderToolbar(); load();
