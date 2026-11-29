@@ -1932,6 +1932,51 @@ $fOwner = $a; // 山田
 $fam1 = row('SELECT * FROM users WHERE id = ?', [$fid1]);
 check('家族: 招待すると、家族のアカウントができる（持ち主・一時パスワード・初回に変更）', [$fam1['role'], (int)$fam1['family_of'] === (int)$fOwner['id'], (int)$fam1['must_change_password'], strlen($fpw1) >= 8], ['family', true, 1, true]);
 check('家族: 一時パスワードでログインできる（家族のアカウントとして）', (function () use ($fpw1) { $u = login_attempt('wife@example.com', $fpw1); return $u !== null && $u['role'] === 'family'; })(), true);
+// ---- 家族のアカウント: この端末でログインしたままにする（v1.123.0）。家族は Hub のアカウントを持たないため ----
+$remCnt = function (string $where, array $p) { return (int)row('SELECT COUNT(*) AS c FROM remember_tokens WHERE ' . $where, $p)['c']; };
+$remTok = (string)($_COOKIE[FAMILY_REMEMBER_COOKIE] ?? '');
+check('ログインしたまま: 家族がログインすると、合言葉（64けた）と目印がクッキーに入る', [strlen($remTok), $_COOKIE[FAMILY_DEVICE_COOKIE] ?? '', family_device()], [64, '1', true]);
+check('ログインしたまま: データベースには、合言葉のハッシュだけを置く', [$remCnt('token_hash = ?', [hash('sha256', $remTok)]), $remCnt('token_hash = ?', [$remTok])], [1, 0]);
+$_SESSION = [];
+check('ログインしたまま: セッションが切れても、その端末ではログインなしで入れる', (int)((current_user() ?: [])['id'] ?? 0), $fid1);
+$_SESSION = []; unset($_COOKIE[FAMILY_REMEMBER_COOKIE], $_COOKIE[FAMILY_DEVICE_COOKIE]);
+login_attempt('a@example.com', 'password1');
+check('ログインしたまま: 社員のログインでは作らない（Hub へ自動で移るのも、そのまま）', [isset($_COOKIE[FAMILY_REMEMBER_COOKIE]), family_device()], [false, false]);
+$_SESSION = []; $_COOKIE[FAMILY_REMEMBER_COOKIE] = str_repeat('0', 64);
+check('ログインしたまま: 知らない合言葉では入れない（クッキーも消す）', [current_user(), isset($_COOKIE[FAMILY_REMEMBER_COOKIE])], [null, false]);
+$_SESSION = []; $_COOKIE[FAMILY_REMEMBER_COOKIE] = 'abc';
+check('ログインしたまま: 形の違う合言葉では入れない', current_user(), null);
+$_SESSION = []; $_COOKIE[FAMILY_REMEMBER_COOKIE] = $remTok;
+$famHash = row('SELECT password_hash FROM users WHERE id = ?', [$fid1])['password_hash'];
+q('UPDATE users SET password_hash = ? WHERE id = ?', [password_hash('changed-pass1', PASSWORD_DEFAULT), $fid1]);
+check('ログインしたまま: パスワードが変わる（再発行も）と、その端末でも入れない（合言葉も消す）', [current_user(), $remCnt('token_hash = ?', [hash('sha256', $remTok)])], [null, 0]);
+q('UPDATE users SET password_hash = ? WHERE id = ?', [$famHash, $fid1]);
+$remLogin = function () use ($fpw1) { $_SESSION = []; login_attempt('wife@example.com', $fpw1); $t = (string)($_COOKIE[FAMILY_REMEMBER_COOKIE] ?? ''); $_SESSION = []; return $t; };
+$remTok = $remLogin();
+q('UPDATE users SET active = 0 WHERE id = ?', [$fid1]);
+check('ログインしたまま: 止められた家族は入れない', current_user(), null);
+q('UPDATE users SET active = 1 WHERE id = ?', [$fid1]);
+$remTok = $remLogin();
+q('UPDATE remember_tokens SET expires_at = ? WHERE token_hash = ?', ['2000-01-01 00:00:00', hash('sha256', $remTok)]);
+check('ログインしたまま: 期限（1年）が過ぎると入れない', current_user(), null);
+$remTok = $remLogin();
+q("UPDATE users SET role = 'member' WHERE id = ?", [$fid1]);
+check('ログインしたまま: 家族のアカウントでなくなったら入れない', current_user(), null);
+q("UPDATE users SET role = 'family' WHERE id = ?", [$fid1]);
+$remTok = $remLogin();
+check('ログインしたまま: 期限は、およそ1年', abs(strtotime((string)row('SELECT expires_at FROM remember_tokens WHERE token_hash = ?', [hash('sha256', $remTok)])['expires_at']) - (time() + 365 * 86400)) < 120, true);
+logout();
+check('ログアウトすると、その端末の合言葉は消える（目印は残り、次も Hub へ移らない）', [$remCnt('token_hash = ?', [hash('sha256', $remTok)]), isset($_COOKIE[FAMILY_REMEMBER_COOKIE]), family_device(), current_user()], [0, false, true, null]);
+for ($i = 0; $i < FAMILY_REMEMBER_MAX + 3; $i++) { $remLogin(); }
+check('ログインしたまま: 1人あたりの端末は、決まった数まで（古いものから消す）', $remCnt('user_id = ?', [$fid1]), FAMILY_REMEMBER_MAX);
+check('ログインしたまま: 家族を消すと、その人の端末のログインも消える', (function () use ($fOwner, $remCnt) {
+    [$id, $pw] = family_add($fOwner, '消す家族', 'remember-del@example.com');
+    $_SESSION = []; login_attempt('remember-del@example.com', $pw);
+    $before = $remCnt('user_id = ?', [$id]);
+    family_delete($fOwner, $id);
+    return [$before, $remCnt('user_id = ?', [$id])];
+})(), [1, 0]);
+$_SESSION = []; login_attempt('wife@example.com', $fpw1); unset($_COOKIE[FAMILY_REMEMBER_COOKIE], $_COOKIE[FAMILY_DEVICE_COOKIE]); // 以降は、これまでと同じ（家族でログインした状態）
 // 招待メール（試験用に、メールを送らず、ファイルへ書く設定）
 $mailLog = $tmp . '/mail.log';
 @unlink($mailLog);

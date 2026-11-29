@@ -104,7 +104,7 @@ function family_invite_mail(array $owner, string $name, string $email, string $p
         . mail_clean_line((string)$owner['name']) . " さんが、「{$app}」にあなたを招待しました。\n"
         . "下のログインのページから、メールアドレスと一時パスワードでログインしてください。\n"
         . "最初のログインで、あなただけが知っているパスワードに変更します。\n\n"
-        . ($url !== '' ? "ログインのページ: {$url}\n" : '')
+        . ($url !== '' ? "ログインのページ: {$url}?sso=family\n" : '') // ?sso=family: Hub へ自動で移らない（家族は Hub のアカウントを持たない）
         . "メールアドレス: {$email}\n"
         . "一時パスワード: {$password}\n\n"
         . "※ パスワードが書かれたメールです。ログインして変更したあとは、このメールを削除してください。\n"
@@ -175,6 +175,11 @@ function family_delete(array $owner, int $id): bool
     }
     q('DELETE FROM events WHERE owner_id = ?', [$id]);
     q('DELETE FROM login_fails WHERE email = ?', [$m['email']]);
+    try {
+        q('DELETE FROM remember_tokens WHERE user_id = ?', [$id]); // その人の端末のログインも終わる
+    } catch (Throwable $t) {
+        // 表がまだ無い（更新の直後）
+    }
     q('DELETE FROM users WHERE id = ?', [$id]);
     return true;
 }

@@ -9,9 +9,9 @@ if (current_user()) {
     exit;
 }
 // Hub から自動で入る: ログインしていなければ、受け取り口（sso.php）から Hub へ行き、チケットを持って戻る。
-// 戻ってきても入れなかったとき（?sso=理由）・ログアウトしたとき（?sso=out）・1分以内に行ったばかりのときは、行かずにこの画面を出す
+// 戻ってきても入れなかったとき（?sso=理由）・ログアウトしたとき（?sso=out）・家族の招待のメールから来たとき（?sso=family）・1分以内に行ったばかりのときは、行かずにこの画面を出す
 $ssoWhy = (string)($_GET['sso'] ?? '');
-if ($_SERVER['REQUEST_METHOD'] !== 'POST' && $ssoWhy === '' && sso_on()) {
+if ($_SERVER['REQUEST_METHOD'] !== 'POST' && $ssoWhy === '' && sso_on() && !family_device()) { // 家族のアカウントの端末では行かない（家族は Hub のアカウントを持たない）
     session_boot();
     if (time() - (int)($_SESSION['sso_tried'] ?? 0) > 60) {
         $_SESSION['sso_tried'] = time();
