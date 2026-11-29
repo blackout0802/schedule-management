@@ -135,6 +135,19 @@ CREATE TABLE IF NOT EXISTS share_links (
   UNIQUE KEY uq_share_kind_owner (kind, owner_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+-- 家族のアカウントが、その端末でログインしたままにする（v1.123.0）。合言葉はハッシュ（sha256）だけを置く
+CREATE TABLE IF NOT EXISTS remember_tokens (
+  id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  user_id INT UNSIGNED NOT NULL,
+  token_hash CHAR(64) NOT NULL,
+  pwv VARCHAR(32) NOT NULL,
+  created_at DATETIME NOT NULL,
+  last_used_at DATETIME NOT NULL,
+  expires_at DATETIME NOT NULL,
+  UNIQUE KEY ux_remember_hash (token_hash),
+  KEY ix_remember_user (user_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 CREATE TABLE IF NOT EXISTS login_fails (
   id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
   email VARCHAR(190) NOT NULL,

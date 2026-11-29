@@ -125,6 +125,18 @@ CREATE TABLE IF NOT EXISTS share_links (
   UNIQUE (kind, owner_id)
 );
 
+-- 家族のアカウントが、その端末でログインしたままにする（v1.123.0）。合言葉はハッシュ（sha256）だけを置く
+CREATE TABLE IF NOT EXISTS remember_tokens (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL,
+  token_hash TEXT NOT NULL UNIQUE,
+  pwv TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  last_used_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_remember_user ON remember_tokens (user_id);
+
 CREATE TABLE IF NOT EXISTS login_fails (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   email TEXT NOT NULL,

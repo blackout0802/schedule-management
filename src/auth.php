@@ -6,8 +6,7 @@ function session_boot(): void
     if (session_status() === PHP_SESSION_ACTIVE) {
         return;
     }
-    $https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
-        || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
+    $https = req_https();
     session_name('schedsess');
     ini_set('session.use_strict_mode', '1'); // サーバーが発行していないセッションIDは受け付けない
     session_set_cookie_params([
@@ -20,12 +19,21 @@ function session_boot(): void
     session_start();
 }
 
+function req_https(): bool
+{
+    return (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+        || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
+}
+
 function current_user(): ?array
 {
     session_boot();
     $id = $_SESSION['uid'] ?? null;
     if (!$id) {
-        return null;
+        $id = family_remember_login(); // 家族のアカウント: この端末でログインしたままなら、そのまま入る
+        if (!$id) {
+            return null;
+        }
     }
     try {
         $u = row('SELECT id,name,email,role,slack_id,active,must_change_password,family_of, SUBSTR(password_hash, 8, 22) AS pwv FROM users WHERE id = ?', [$id]);
@@ -130,6 +138,7 @@ function login_attempt(string $email, string $password, ?bool &$locked = null, ?
         return null;
     }
     login_start($u);
+    family_remember_issue($u); // 家族のアカウントは、この端末でログインしたままにする（社員は Hub から入るので、しない）
     return $u;
 }
 
@@ -150,6 +159,7 @@ function login_start(array $u): void
 
 function logout(): void
 {
+    family_remember_forget();
     session_boot();
     $_SESSION = [];
     if (ini_get('session.use_cookies')) {
@@ -211,4 +221,104 @@ function create_user(string $name, string $email, string $password, string $role
         $name, strtolower(trim($email)), password_hash($password, PASSWORD_DEFAULT), $role, $slackId ?: null, $mustChange ? 1 : 0, now_str(),
     ]);
     return (int)db()->lastInsertId();
+}
+
+/* ---------- 家族のアカウント: この端末でログインしたままにする（v1.123.0） ----------
+   家族は Hub のアカウントを持たないので、ログインの画面から Hub へ移ると入れない（2026-11-29 ユーザーの指摘）。
+   そこで、家族のアカウントは、一度ログインした端末では、ログインなしで開けるようにする。
+   - 合言葉（クッキー sched_fam）は 32バイトの乱数。データベースには sha256 のハッシュだけを置く（remember_tokens）。
+   - 使えるのは、家族のアカウント・止められていない・パスワードがそのとき（pwv）のままのときだけ。
+     パスワードを変えた・再発行された・家族を消した・止めたときは、その端末のログインも終わる。ログアウトでも消える。
+   - 目印（クッキー sched_famdev）は、秘密ではない。ログインの画面で Hub へ自動で移らないためだけに使う（ログアウトしても残す） */
+const FAMILY_REMEMBER_COOKIE = 'sched_fam';
+const FAMILY_DEVICE_COOKIE = 'sched_famdev';
+const FAMILY_REMEMBER_DAYS = 365;
+const FAMILY_REMEMBER_MAX = 10; // 1人あたりの端末の数（古いものから消す）
+
+function family_cookie_set(string $name, string $value, int $expires): void
+{
+    if (!headers_sent()) {
+        setcookie($name, $value, ['expires' => $expires, 'path' => '/', 'secure' => req_https(), 'httponly' => true, 'samesite' => 'Lax']);
+    }
+    if ($expires > time()) {
+        $_COOKIE[$name] = $value;
+    } else {
+        unset($_COOKIE[$name]);
+    }
+}
+
+/** この端末が、家族のアカウントで使われている（ログインの画面で、Hub へ自動で移らない） */
+function family_device(): bool
+{
+    return ($_COOKIE[FAMILY_DEVICE_COOKIE] ?? '') === '1' || isset($_COOKIE[FAMILY_REMEMBER_COOKIE]);
+}
+
+/** 家族のアカウントのとき、この端末でログインしたままにする合言葉を作って、クッキーに入れる */
+function family_remember_issue(array $u): void
+{
+    if (($u['role'] ?? '') !== 'family') {
+        return;
+    }
+    $exp = time() + FAMILY_REMEMBER_DAYS * 86400;
+    family_cookie_set(FAMILY_DEVICE_COOKIE, '1', $exp);
+    try {
+        $hash = (string)row('SELECT password_hash FROM users WHERE id = ?', [(int)$u['id']])['password_hash'];
+        $token = bin2hex(random_bytes(32));
+        q('DELETE FROM remember_tokens WHERE expires_at < ?', [now_str()]);
+        q('INSERT INTO remember_tokens (user_id, token_hash, pwv, created_at, last_used_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)',
+            [(int)$u['id'], hash('sha256', $token), substr($hash, 7, 22), now_str(), now_str(), date('Y-m-d H:i:s', $exp)]);
+        $keep = rows('SELECT id FROM remember_tokens WHERE user_id = ? ORDER BY id DESC', [(int)$u['id']]);
+        foreach (array_slice($keep, FAMILY_REMEMBER_MAX) as $r) {
+            q('DELETE FROM remember_tokens WHERE id = ?', [(int)$r['id']]);
+        }
+        family_cookie_set(FAMILY_REMEMBER_COOKIE, $token, $exp);
+    } catch (Throwable $t) {
+        // 表がまだ無い（更新の直後）ときは、ふつうのログインだけにする
+    }
+}
+
+/** この端末の合言葉で入る。入れたら、ユーザーの番号を返す */
+function family_remember_login(): ?int
+{
+    $token = (string)($_COOKIE[FAMILY_REMEMBER_COOKIE] ?? '');
+    if ($token === '') {
+        return null;
+    }
+    if (!preg_match('/^[0-9a-f]{64}$/', $token)) {
+        family_cookie_set(FAMILY_REMEMBER_COOKIE, '', time() - 3600);
+        return null;
+    }
+    try {
+        $t = row('SELECT * FROM remember_tokens WHERE token_hash = ?', [hash('sha256', $token)]);
+        $u = $t ? row('SELECT * FROM users WHERE id = ?', [(int)$t['user_id']]) : null;
+        $ok = $t && $u && (string)$t['expires_at'] > now_str() && (int)$u['active'] === 1 && $u['role'] === 'family'
+            && hash_equals((string)$t['pwv'], substr((string)$u['password_hash'], 7, 22));
+        if (!$ok) {
+            if ($t) {
+                q('DELETE FROM remember_tokens WHERE id = ?', [(int)$t['id']]);
+            }
+            family_cookie_set(FAMILY_REMEMBER_COOKIE, '', time() - 3600);
+            return null;
+        }
+        login_start($u);
+        q('UPDATE remember_tokens SET last_used_at = ? WHERE id = ?', [now_str(), (int)$t['id']]);
+        return (int)$u['id'];
+    } catch (Throwable $e) {
+        return null; // 表がまだ無い（更新の直後）など。ふつうのログインへ
+    }
+}
+
+/** この端末の合言葉を消す（ログアウト）。目印（sched_famdev）は残す */
+function family_remember_forget(): void
+{
+    $token = (string)($_COOKIE[FAMILY_REMEMBER_COOKIE] ?? '');
+    if ($token === '') {
+        return;
+    }
+    try {
+        q('DELETE FROM remember_tokens WHERE token_hash = ?', [hash('sha256', $token)]);
+    } catch (Throwable $t) {
+        // 表が無ければ、消すものも無い
+    }
+    family_cookie_set(FAMILY_REMEMBER_COOKIE, '', time() - 3600);
 }

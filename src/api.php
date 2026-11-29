@@ -815,6 +815,10 @@ function handle_api(): void
             }
             q('UPDATE users SET password_hash = ?, must_change_password = 0 WHERE id = ?', [password_hash($new, PASSWORD_DEFAULT), $user['id']]);
             $_SESSION['pwv'] = substr((string)row('SELECT password_hash FROM users WHERE id = ?', [$user['id']])['password_hash'], 7, 22); // この端末は、そのまま使い続けられる
+            if (is_family($user)) { // 家族のアカウント: この端末は、新しいパスワードでログインしたままにする（ほかの端末は、入り直す）
+                family_remember_forget();
+                family_remember_issue($user);
+            }
             audit_log('security', 'update', '自分のパスワードを変更', $user['name']);
             api_out(['ok' => true]);
 
