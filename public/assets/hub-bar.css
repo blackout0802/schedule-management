@@ -117,7 +117,7 @@
 
 /* スマホの幅 */
 @media (max-width: 760px) {
-  .hb.hb-sticky { position: static; }
+  .hb.hb-sticky { position: relative; } /* 固定はしないが、重なりの順（z-index 40）は残す。static だと、背景をぼかす段の上の一覧が、下の画面のボタンの後ろに隠れる（2026-12-01） */
   .hb .hb-in { padding: 0 12px; }
   .hb .hb-ub { height: 32px; max-width: 11em; }
   .hb .hb-ub-role { display: none; }

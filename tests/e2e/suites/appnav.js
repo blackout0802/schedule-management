@@ -32,8 +32,8 @@ const PORTAL = 'https://portal.skym.ink/public/';
   await btn.click();
   let l = await links(p);
   ok('押すと開く: アプリの一覧（Hub）・ほかのアプリ（このアプリ自身と、経理のアプリは出ない）', await sw(p).isVisible() && (await btn.getAttribute('aria-expanded')) === 'true'
-    && JSON.stringify(l.map(x => x.id)) === '["portal","password","kinmuhyo"]' && l[0].href === PORTAL && l[0].text.includes('アプリの一覧'), l);
-  ok('ほかのアプリは、受け取り口（sso.php）へ。同じタブで移る（target なし）', l[1].href === 'https://password-manager.skym.ink/public/sso.php' && l[1].text === 'パスワード管理' && l[2].href === 'https://kinmuhyo-auto.skym.ink/sso.php' && !l[1].target, l);
+    && JSON.stringify(l.map(x => x.id)) === '["portal","kinmuhyo","password"]' && l[0].href === PORTAL && l[0].text.includes('アプリの一覧'), l);
+  ok('ほかのアプリは、受け取り口（sso.php）へ。同じタブで移る（target なし）', l[2].href === 'https://password-manager.skym.ink/public/sso.php' && l[2].text === 'パスワード管理' && l[1].href === 'https://kinmuhyo-auto.skym.ink/sso.php' && !l[2].target, l);
   const box = await sw(p).boundingBox();
   ok('開いた一覧は、画面の中に収まる', box && box.x >= 0 && box.x + box.width <= 1280, box);
   await p.click('.hb-app-pola'); // カレンダーのマスを押すと、予定の入力が開くので、帯の絵のところを押す
@@ -54,7 +54,7 @@ const PORTAL = 'https://portal.skym.ink/public/';
   await p.goto(BASE + 'index.php'); await p.waitForSelector('.cal');
   await p.click('#btn-apps'); l = await links(p);
   await p.screenshot({ path: 'appnav-pc.png', clip: { x: 0, y: 0, width: 760, height: 360 } });
-  ok('経理の人には、給与計算・請求書も出る', JSON.stringify(l.map(x => x.id)) === '["portal","password","payroll","invoice","kinmuhyo"]' && l[2].href === 'https://payroll.skym.ink/' && l[3].href === 'https://skym.ink/invoice/', l);
+  ok('経理の人には、給与計算・請求書も出る', JSON.stringify(l.map(x => x.id)) === '["portal","kinmuhyo","password","payroll","invoice"]' && l[3].href === 'https://payroll.skym.ink/' && l[4].href === 'https://skym.ink/invoice/', l);
   await Promise.all([p.waitForURL(PORTAL), p.click('.hb-sw-list a:not([data-app])')]);
   ok('アプリの一覧（Hub）を押すと、Hub へ移る', p.url() === PORTAL, p.url());
 
@@ -62,7 +62,7 @@ const PORTAL = 'https://portal.skym.ink/public/';
   await p.goto(BASE + 'index.php#settings'); await p.waitForSelector('.settings-page');
   ok('設定のページの上の帯にも、アプリ名 ▾', await p.locator('#btn-apps').isVisible());
   await p.click('#btn-apps');
-  ok('設定のページでも開いて、同じリンク', JSON.stringify((await links(p)).map(x => x.id)) === '["portal","password","payroll","invoice","kinmuhyo"]');
+  ok('設定のページでも開いて、同じリンク', JSON.stringify((await links(p)).map(x => x.id)) === '["portal","kinmuhyo","password","payroll","invoice"]');
   await p.click('.settings-page > h2');
   ok('設定のページでも、外を押すと閉じる', await sw(p).isHidden());
   await p.goto(BASE + 'index.php#annual'); await p.waitForSelector('#insp-btn.on');
@@ -72,7 +72,7 @@ const PORTAL = 'https://portal.skym.ink/public/';
   sql("UPDATE users SET portal_acc = 0 WHERE email = 'yamada@example.com'");
   const a = await mk(); await login(a, 'admin@example.com', 'adminpass1');
   await a.click('#btn-apps');
-  ok('Hub から入ったことのない管理者には、経理のアプリは出ない（Hub で確かめた値だけを使う）', JSON.stringify((await links(a)).map(x => x.id)) === '["portal","password","kinmuhyo"]');
+  ok('Hub から入ったことのない管理者には、経理のアプリは出ない（Hub で確かめた値だけを使う）', JSON.stringify((await links(a)).map(x => x.id)) === '["portal","kinmuhyo","password"]');
   await a.click('#btn-user');
   ok('管理者の名前のメニューには「会社の管理」', (await um(a).innerText()).includes('会社の管理'));
 
@@ -84,6 +84,9 @@ const PORTAL = 'https://portal.skym.ink/public/';
   await m.screenshot({ path: 'appnav-phone.png', clip: { x: 0, y: 0, width: 390, height: 460 } });
   const mb = await sw(m).boundingBox();
   ok('スマホ: 開いた一覧は、画面の中に収まる', mb && mb.x >= 0 && mb.x + mb.width <= 390, mb);
+  // 2026-12-01（v1.123.1）: 帯が position: static だと、一覧が下の画面（カレンダー／リストのボタン）の後ろに隠れて押せなかった
+  const swHidden = await m.evaluate(() => [...document.querySelectorAll('.hb-sw-list a')].filter(a => { const r = a.getBoundingClientRect(); const t = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !t || !a.contains(t); }).map(a => a.textContent));
+  ok('スマホ: アプリの一覧のどのリンクも、ほかの要素の後ろに隠れない', swHidden.length === 0, swHidden);
   await Promise.all([m.waitForURL('https://password-manager.skym.ink/public/sso.php'), m.click('.hb-sw-list a[data-app=password]')]);
   ok('スマホ: パスワード管理の受け取り口へ移る', m.url() === 'https://password-manager.skym.ink/public/sso.php', m.url());
   await m.goto(BASE + 'index.php'); await m.waitForSelector('.cal');

@@ -36,14 +36,14 @@ function app_config(): array
             // Hub の段階6（2026-11-24 ユーザーの選択「B・人ごとに自動で」）: Hub から一度でも入った人は、ふつうのログイン（パスワード）を止める（管理者は除く）。false にすると、全員ふつうのログインもできる（今までどおり）
             'portal_only' => true,
             'portal_pubkey' => 'laBBM9qZRu4Qa2ZefnZYpHzHJShKKEk6N/VSqDkdA9s=', // Hub の「確かめる鍵」（公開鍵。Hub の status の sso_key。2026-11-19 の本番のもの）。秘密ではないので、ここに書いてよい。空にすると使わない
-            // 上の帯の「アプリ」（Hub へ戻る・ほかのアプリへ移る。src/sso.php の portal_nav）。Hub の default_apps と同じものにする。
+            // 上の帯の「アプリ」（Hub へ戻る・ほかのアプリへ移る。src/sso.php の portal_nav）。Hub の default_apps と同じもの・同じ順にする（全員のアプリを上、経理のアプリを下）。
             // リンク先は sso（受け取り口）があればそれ、なければ url。for = accounting は、Hub で経理か管理者の人だけに出す
             'portal_apps' => [
                 ['id' => 'schedule', 'name' => 'スケジュール管理', 'url' => 'https://schedule-management.skym.ink/public/index.php', 'for' => 'all', 'sso' => 'https://schedule-management.skym.ink/public/sso.php'],
+                ['id' => 'kinmuhyo', 'name' => '勤務表ツクール', 'url' => 'https://kinmuhyo-auto.skym.ink/', 'for' => 'all', 'sso' => 'https://kinmuhyo-auto.skym.ink/sso.php'], // 2026-11-24 Hub v0.4.1・v0.4.2 で追加。2026-12-01 Hub v0.8.2 にそろえて2番目に
                 ['id' => 'password', 'name' => 'パスワード管理', 'url' => 'https://password-manager.skym.ink/public/', 'for' => 'all', 'sso' => 'https://password-manager.skym.ink/public/sso.php'],
                 ['id' => 'payroll', 'name' => '給与計算', 'url' => 'https://payroll.skym.ink/', 'for' => 'accounting'],
                 ['id' => 'invoice', 'name' => '請求書', 'url' => 'https://skym.ink/invoice/', 'for' => 'accounting'],
-                ['id' => 'kinmuhyo', 'name' => '勤務表ツクール', 'url' => 'https://kinmuhyo-auto.skym.ink/', 'for' => 'all', 'sso' => 'https://kinmuhyo-auto.skym.ink/sso.php'], // 2026-11-24 Hub v0.4.1・v0.4.2 で追加
             ],
         ];
         $cfg = array_merge($defaults, require $file);
