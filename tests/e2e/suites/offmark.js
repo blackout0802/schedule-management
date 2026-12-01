@@ -37,7 +37,7 @@ const api = (p, a, body) => p.evaluate(async ([a, body]) => { const t = document
   await y.waitForFunction(() => [...document.querySelectorAll('.bar.off')].some(b => b.textContent === 'はなママ｜休み'));
   ok('プライベート版の名前を決めると、「その名前｜休み」になる（会社の名前は変わらない）', (await y.locator('#btn-user').filter({ hasText: '山田 花子' }).count()) === 1);
   // 業務版（初期値: 帯）
-  await y.click('.hb-tab[data-view=team]'); await y.waitForSelector('#who-sel'); await y.selectOption('#who-sel', 'all'); await y.waitForSelector('.bar.off');
+  await y.click('.hb-tab[data-view=team]'); await y.waitForSelector('#who-sel'); await y.selectOption('#who-sel', 'all'); await y.waitForFunction(() => document.querySelectorAll('.bar.off').length >= 3).catch(() => {}); // 全社の表示に描き直すのを待つ（前の「自分」の帯が残っていて、早く見てしまうことがある）
   ok('業務版: 初めは、これまでどおり帯（アイコンは出ない）', (await y.locator('.offmark').count()) === 0 && (await y.locator('.bar.off').count()) >= 3);
   // 設定で、版ごとに変える
   await y.click('#btn-user'); await y.click('#btn-settings'); await y.waitForSelector('#set-offmark select[name=offmark_team]');

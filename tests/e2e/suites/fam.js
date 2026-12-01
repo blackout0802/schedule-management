@@ -16,6 +16,9 @@ const pad = n => String(n).padStart(2, '0');
   await api(y, 'event_save', { kind: 'private', title: '家族への連絡', start: today, family_shared: true });
   await api(y, 'event_save', { kind: 'private', title: 'ひみつの予定', start: today, family_shared: false });
   await api(y, 'event_save', { kind: 'work', title: '会社の打ち合わせ', tag: '打ち合わせ', start: today });
+  // プライベート版: 家族に共有しない予定も、帯に「非共有」の文字を付けない（v1.123.2。共有する予定と同じ見た目）
+  await y.click('.hb-tab[data-view=me]'); await y.waitForSelector('.bar:has-text("ひみつの予定")');
+  { const bt = await y.locator('.bar:has-text("ひみつの予定")').first().innerText(); ok('プライベート版: 共有しない予定の帯に「非共有」が出ない', bt.trim() === 'ひみつの予定', bt); }
   await y.click('#btn-user'); await y.click('#btn-settings'); await y.waitForSelector('.settings-page');
   ok('設定のページに「家族の招待」の項目がある（一般の社員）', (await y.locator('#set-family').count()) === 1);
   await y.waitForSelector('#set-family input[name=fam_name]');
