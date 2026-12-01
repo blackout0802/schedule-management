@@ -1,6 +1,8 @@
 const { chromium } = require(process.env.NODE_PATH + '/playwright');
 const BASE = 'http://127.0.0.1:8099/';
 let fails = 0; const ok = (n, c, x) => { console.log((c ? 'OK  ' : 'NG  ') + n + (!c && x !== undefined ? '  → ' + JSON.stringify(x).slice(0, 300) : '')); if (!c) fails++; };
+const toMonth = async (pg, y, m) => { const n = await pg.evaluate(([yy, mm]) => { const d = new Date(); return (yy * 12 + mm) - (d.getFullYear() * 12 + d.getMonth() + 1); }, [y, m]); if (n === 0) { await pg.click('.toolbar button:has-text("›")'); await pg.click('.toolbar button:has-text("‹")'); } // 今の月なら、一度移って戻る（API で足した予定を読み直す）
+  for (let i = 0; i < Math.abs(n); i++) await pg.click('.toolbar button:has-text("' + (n > 0 ? '›' : '‹') + '")'); }; // 今日の月から数えて、その月へ（2026-12-01: 12月に流すと › 2回で2月になっていた）
 (async () => {
   const b = await chromium.launch(); const p = await (await b.newContext({ viewport: { width: 1280, height: 1000 } })).newPage();
   p.on('pageerror', e => console.log('PAGEERR', e.message)); p.on('dialog', d => d.accept());
@@ -27,7 +29,7 @@ let fails = 0; const ok = (n, c, x) => { console.log((c ? 'OK  ' : 'NG  ') + n +
   const r2 = await p.evaluate(async () => { const csrf = document.getElementById('app').dataset.csrf; const x = await fetch('api.php?action=holiday_save', { method: 'POST', headers: { 'X-CSRF-Token': csrf, 'Content-Type': 'application/json' }, body: JSON.stringify({ hdate: '2027-02-01', hdate_end: '2027-12-31', name: 'x' }) }); return [x.status, (await x.json()).error]; });
   ok('長すぎる範囲（60日超）は、エラー', r2[0] === 400 && /60日/.test(r2[1]), r2);
   // カレンダーに休業日の名前が出る（12月へ）
-  await p.click('button:has-text("カレンダーに戻る")'); await p.waitForSelector('.cal'); for (let i = 0; i < 2; i++) await p.click('.toolbar button:has-text("›")'); await p.waitForTimeout(500);
+  await p.click('button:has-text("カレンダーに戻る")'); await p.waitForSelector('.cal'); await toMonth(p, 2026, 12); await p.waitForTimeout(500);
   await p.waitForSelector('.cal .hname:has-text("年末年始休業")'); ok('カレンダーの該当日に「年末年始休業」が出る', await p.locator('.cal .hname:has-text("年末年始休業")').count() >= 3);
   // まとめて削除
   await p.click('#btn-user'); await p.click('#btn-admin'); await p.waitForSelector('#set-holidays table.t');
