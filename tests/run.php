@@ -1322,7 +1322,7 @@ foreach (glob(backup_dir() . '/*') ?: [] as $f) { if (basename($f) !== '.htacces
 backup_meta_set('backup_auto_pass', '');
 // 月1回のお知らせ
 foreach (['backup_manual_at', 'backup_first', 'backup_snooze', 'backup_alert_slack'] as $k) { backup_meta_set($k, ''); }
-$t0 = strtotime('2026-11-01 10:00:00');
+$t0 = time(); // 使い始めた日は「今」（2026-12-01: 2026-11-01 に決め打ちしていて、30日たった 12/1 10:00 から、画面のお知らせが出て落ちた）
 check('お知らせ: 使い始めた日が基準（すぐには出ない）', [backup_alert_status($t0)['overdue'], backup_alert_for_screen() === null], [false, true]);
 check('お知らせ: 29日後は、まだ出ない', backup_alert_status($t0 + 29 * 86400)['overdue'], false);
 check('お知らせ: 30日たつと出る', backup_alert_status($t0 + 30 * 86400)['overdue'], true);
