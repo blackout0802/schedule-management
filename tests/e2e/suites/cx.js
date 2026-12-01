@@ -34,7 +34,9 @@ const openAdd = async (pg, sel) => { if (!(await pg.locator(sel + ' .todo-add in
   await p.selectOption('#who-sel', 'all'); await p.waitForFunction(() => document.querySelectorAll('.ms-table tbody tr').length === 3);
   // ---- カレンダーの予定 → ToDo（右端のパネル）
   await p.keyboard.press('n'); await p.waitForSelector('.modal'); await p.fill('.modal input[name=title]', 'カレンダーから戻す予定'); await p.fill('.modal input[name=start]', ds); await p.click('.modal button[type=submit]'); await p.waitForSelector('.bar:has-text("カレンダーから戻す予定")');
-  const bar = p.locator('.bar:has-text("カレンダーから戻す予定")').first(); const bb = await bar.boundingBox();
+  const bar = p.locator('.bar:has-text("カレンダーから戻す予定")').first();
+  await bar.evaluate(e => e.scrollIntoView({ block: 'center' })); await p.waitForTimeout(200); // 今日が1行目だと、スクロールした画面で上の帯（張り付く）の下に隠れ、帯のタブを掴んでいた（2026-12-01）
+  const bb = await bar.boundingBox();
   await p.mouse.move(bb.x + 20, bb.y + 8); await p.mouse.down(); await p.mouse.move(bb.x + 120, bb.y + 60, { steps: 5 }); await p.waitForTimeout(300);
   ok('予定をドラッグすると、右端に「ToDoへ」の目印が出る', await p.locator('#todo-edge').count() === 1);
   await p.mouse.move(1000, 300, { steps: 6 }); await p.waitForTimeout(300); await p.mouse.move(1275, 300, { steps: 10 }); await p.waitForTimeout(300); await p.waitForSelector('#todo-panel.open');
