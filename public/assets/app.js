@@ -1192,7 +1192,7 @@
     } else t = e.title;
     var time = first && !compact && e.start_time ? e.start_time + (e.end_time ? '-' + e.end_time : '') + ' ' : '';
     var who = e.kind === 'work' && allView() && e.owner_name ? evPeople(e) + '｜' : e.kind === 'work' && !FAMILY && !SHARE && S.view === 'team' && whoId() && e.owner_id !== whoId() && e.owner_name ? evPeople(e) + '｜' : (!privOff && !full && !SHARE && S.view === 'me' && e.owner_id !== S.me.user.id && e.owner_name ? famWho(e) + '｜' : ''); // 全社の表示: 業務の予定の先頭に、誰の予定か。プライベート版: 家族の予定（自分以外）の先頭に、だれが入れたか // 全社の表示: 業務の予定の先頭に、誰の予定か
-    return who + (FAMILY && S.updIds && S.updIds[e.id] ? '● ' : '') + (e.important ? '★ ' : '') + (e.recurring ? '↻ ' : '') + (e.kind === 'private' && e.family_shared === false && !SHARE ? '非共有｜' : '') + time + t;
+    return who + (FAMILY && S.updIds && S.updIds[e.id] ? '● ' : '') + (e.important ? '★ ' : '') + (e.recurring ? '↻ ' : '') + time + t;
   }
 
   /* 土日祝か（会社の休業日を含む。祝日は読み込んだ範囲の分だけ分かる） */
