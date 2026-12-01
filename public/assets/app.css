@@ -40,6 +40,9 @@ html, body { margin: 0; }
 body { background: var(--bg); color: var(--ink); font-family: var(--font); font-size: 15px; line-height: 1.6; font-weight: var(--fw); }
 button, input, select, textarea { font: inherit; color: inherit; }
 .muted { color: var(--muted); }
+/* 開いた直後の「読み込み中…」は、0.5秒たっても画面ができないときだけ出す（ふだんは約0.05秒だけ見えて、ちらつくため。v1.123.3） */
+.boot-wait { animation: boot-wait 0s .5s both; }
+@keyframes boot-wait { from { visibility: hidden; } to { visibility: visible; } }
 .error { color: var(--danger); background: var(--danger-soft); padding: 8px 12px; border-radius: 6px; }
 :focus-visible { outline: 2px solid var(--work); outline-offset: 2px; }
 
