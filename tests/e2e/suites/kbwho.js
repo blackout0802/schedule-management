@@ -57,5 +57,18 @@ const col = s => '#todo-mgr .kb-col.' + s;
   const mine = await y.locator('#todo-mgr .kb-card:not(.other)').count();
   ok('特定の人を選んだときは、自分の ToDo は出ない（その人の ToDo だけ）', mine === 0 && (await y.locator('#todo-mgr .kb-card.other').count()) > 0, mine);
   ok('特定の人を選んだときは、「＋ 追加」と「他の人のToDo」の見出しを出さない', (await y.locator('#todo-mgr .kb-others-h').count()) === 0 && (await y.locator('#todo-mgr .todo-add-btn, #todo-mgr form').count()) === 0);
+  // スマホ: 人を切り替えたとき、開いているタブが 0件なら、件数のあるタブへ移る（v1.124.1）。山田: 進行中 2・未着手 0、鈴木: 未着手 1・保留 1
+  await y.setViewportSize({ width: 375, height: 800 }); await y.reload(); await y.waitForSelector('.seg label:has-text("リスト")');
+  await y.click('.seg label:has-text("リスト")'); await y.waitForSelector('#todo-mgr .kb-tab.doing');
+  await y.click('#todo-mgr .kb-tab.doing');
+  const selTab = async () => y.locator('#todo-mgr .kb-tab[aria-selected=true]').innerText();
+  await y.selectOption('#todo-mgr .todo-who select', { label: '鈴木 一郎さん' }); await y.waitForSelector('#todo-mgr .kb-card.other:visible');
+  const t1 = await selTab();
+  ok('スマホ: 進行中を開いたまま、進行中が 0件の人に切り替えると、件数のある未着手が開く', /^未着手 1/.test(t1), t1);
+  await y.selectOption('#todo-mgr .todo-who select', 'me'); await y.waitForTimeout(300);
+  const t2 = await selTab();
+  ok('スマホ: 自分に戻すと、未着手が 0件なので、件数のある進行中が開く', /^進行中 2/.test(t2) && (await y.locator('#todo-mgr .kb-card:visible').count()) === 2, t2);
+  await y.click('#todo-mgr .kb-tab.hold'); await y.selectOption('#todo-mgr .todo-who select', 'all'); await y.waitForTimeout(300);
+  ok('スマホ: 開いているタブに件数があれば、そのまま（保留）', /^保留 1/.test(await selTab()), await selTab());
   await b.close(); console.log(fails ? fails + ' 件失敗' : 'すべて成功'); process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

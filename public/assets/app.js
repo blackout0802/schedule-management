@@ -2344,11 +2344,22 @@
   function loadTodosQuiet() { setTimeout(function () { renderTodo(); }, 0); } /* 「新着」の目印を消すため、描き直すだけ */
   function openOthersTodo(t) { openTodoThread(t); }
   function todoWhoBar() {
-    var sel = el('select', { 'aria-label': '表示するToDo', onchange: function () { S.todoWho = sel.value; renderTodo(); } },
+    var sel = el('select', { 'aria-label': '表示するToDo', onchange: function () { S.todoWho = sel.value; kbTabWithItems(); renderTodo(); } },
       el('option', { value: 'all', text: '全員のToDo' }), el('option', { value: 'me', text: '自分のToDo' }),
       S.me.users.filter(function (u) { return u.id !== S.me.user.id; }).map(function (u) { return el('option', { value: String(u.id), text: u.name + 'さん' }); }));
     sel.value = todoWho();
     return el('div', { class: 'todo-who' }, el('label', { class: 'inline' }, '表示:', sel));
+  }
+  /* 列（スマホではタブ）ごとの件数。いま表示している人（全員・自分・○○さん）の分 */
+  function kbCount(status) {
+    return (!mineShown() ? 0 : status === 'done' ? S.done.length : S.todos.filter(function (t) { return t.status === status; }).length) + othersIn(status).length;
+  }
+  /* 人を切り替えたとき、いま開いているタブが 0件なら、件数のあるタブへ移る（進行中 → 未着手 → 保留 → 完了の順。どれも 0件なら、そのまま） */
+  function kbTabWithItems() {
+    var tab = store('sched.kbTab');
+    if (tab && kbCount(tab) > 0) return;
+    var next = ['doing', 'todo', 'hold', 'done'].filter(function (st) { return kbCount(st) > 0; })[0];
+    if (next) store('sched.kbTab', next);
   }
   function renderKanban(refocus) {
     var tab = store('sched.kbTab');
@@ -2357,7 +2368,7 @@
     // スマホ幅では、列を並べず、状態をタブで切り替える（幅が広いときは隠れる）
     var tabs = el('div', { class: 'kb-tabs', role: 'tablist', 'aria-label': 'ToDoの状態' });
     KANBAN.forEach(function (c) {
-      var n = (!mineShown() ? 0 : c[0] === 'done' ? S.done.length : S.todos.filter(function (t) { return t.status === c[0]; }).length) + othersIn(c[0]).length;
+      var n = kbCount(c[0]);
       tabs.appendChild(el('button', { type: 'button', role: 'tab', class: 'kb-tab ' + c[0], 'aria-selected': c[0] === tab ? 'true' : 'false',
         text: c[1] + ' ' + n, onclick: function () {
           store('sched.kbTab', c[0]); wrap.setAttribute('data-tab', c[0]);
