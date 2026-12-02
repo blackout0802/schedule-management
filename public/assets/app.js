@@ -2047,10 +2047,11 @@
     if (!S.todos.length) list.appendChild(el('p', { class: 'todo-empty', text: '未完了のToDoはありません。' }));
     if (!full) list.appendChild(todoAddControl(owner, refocus));
 
-    var over = overdueCount(S.todos);
-    box.appendChild(el('h2', null, 'ToDo' + (S.todos.length ? '（' + S.todos.length + '）' : ''), over ? el('span', { class: 'pill due over', style: 'margin-left:8px;font-size:12px', text: '期限切れ ' + over, title: '期限日を過ぎた ToDo の数' }) : null));
+    var shown = full && !mineShown() ? S.others.todos.filter(function (t) { return String(t.owner_id) === todoWho(); }) : S.todos; // 他の人を選んでいるときは、その人の数
+    var over = overdueCount(shown);
+    box.appendChild(el('h2', null, 'ToDo' + (shown.length ? '（' + shown.length + '）' : ''), over ? el('span', { class: 'pill due over', style: 'margin-left:8px;font-size:12px', text: '期限切れ ' + over, title: '期限日を過ぎた ToDo の数' }) : null));
     if (full) {
-      box.appendChild(helpText((S.view === 'team' ? '業務のToDoです（全員に見えます。変えられるのは持ち主だけです）。' : 'プライベートのToDoです（あなただけに見えます。業務のToDoは、業務版にあります）。') + 'カードをドラッグして、列（未着手・進行中・完了）を移せます。カードを画面の右端まで持っていくと、カレンダーが開いて、日付に落として予定にできます。カレンダーの予定を画面の右端へ持っていくと、ToDoに戻せます。スマホでは、カードのボタン（列の移動・「日付」）を使います。'));
+      box.appendChild(helpText((S.view === 'team' ? '全員に見えます（変えられるのは持ち主だけ）。' : 'あなただけに見えます。') + (isPhone() ? 'カードのボタンで列を移し、「日付」で予定にできます。' : 'ドラッグで列を移し、画面の右端へ運ぶとカレンダーに置けます。')));
       if (S.view === 'team') box.appendChild(todoWhoBar());
       box.appendChild(renderKanban(refocus));
     } else {
@@ -2173,6 +2174,8 @@
 
   /* 業務のToDoは、全員に見える（見るだけ）。業務版のリスト画面で、「自分だけ／全員／○○さん」を選べる */
   function todoWho() { var w = S.todoWho; return w === 'me' || (w && S.me.users.some(function (u) { return String(u.id) === String(w) && u.id !== S.me.user.id; })) ? String(w) : 'all'; }
+  /* 他の人（○○さん）を選んでいるときは、自分の ToDo は出さない（全員・自分のときだけ出す） */
+  function mineShown() { return S.view !== 'team' || todoWho() === 'all' || todoWho() === 'me'; }
   function othersIn(status) {
     if (S.view !== 'team') return [];
     var w = todoWho();
@@ -2354,7 +2357,7 @@
     // スマホ幅では、列を並べず、状態をタブで切り替える（幅が広いときは隠れる）
     var tabs = el('div', { class: 'kb-tabs', role: 'tablist', 'aria-label': 'ToDoの状態' });
     KANBAN.forEach(function (c) {
-      var n = (c[0] === 'done' ? S.done.length : S.todos.filter(function (t) { return t.status === c[0]; }).length) + othersIn(c[0]).length;
+      var n = (!mineShown() ? 0 : c[0] === 'done' ? S.done.length : S.todos.filter(function (t) { return t.status === c[0]; }).length) + othersIn(c[0]).length;
       tabs.appendChild(el('button', { type: 'button', role: 'tab', class: 'kb-tab ' + c[0], 'aria-selected': c[0] === tab ? 'true' : 'false',
         text: c[1] + ' ' + n, onclick: function () {
           store('sched.kbTab', c[0]); wrap.setAttribute('data-tab', c[0]);
@@ -2377,7 +2380,7 @@
         open ? '▴ ' + KB_LIMIT + '件だけにする' : '▾ ほか ' + (list.length - show.length) + '件を表示'));
     }
     KANBAN.forEach(function (c) {
-      var status = c[0], items = status === 'done' ? S.done : S.todos.filter(function (t) { return t.status === status; });
+      var status = c[0], items = !mineShown() ? [] : status === 'done' ? S.done : S.todos.filter(function (t) { return t.status === status; });
       var oth = othersIn(status);
       var collapsed = status === 'done' && !doneOpen;
       var cnt = el('span', { class: 'cnt', text: String(items.length + oth.length) });
@@ -2406,12 +2409,12 @@
         });
       }
       if (!collapsed && !byWho) addCards(col, items, function (t) { return kanbanCard(t, status); }, status + ':' + S.me.user.id);
-      if (!collapsed && !items.length && !oth.length) col.appendChild(el('p', { class: 'todo-empty', text: status === 'done' ? 'ここに移すと完了になります。' : status === 'doing' ? 'ここへドラッグすると進行中になります。' : status === 'hold' ? 'ここへドラッグすると保留になります。' : 'ToDoはありません。' }));
+      if (!collapsed && !items.length && !oth.length) col.appendChild(el('p', { class: 'todo-empty', text: !mineShown() ? 'ToDoはありません。' : status === 'done' ? 'ここに移すと完了になります。' : status === 'doing' ? 'ここへドラッグすると進行中になります。' : status === 'hold' ? 'ここへドラッグすると保留になります。' : 'ToDoはありません。' }));
       if (!collapsed && oth.length && !byWho) { // 業務版: 他の人の業務のToDo（見るだけ）
-        col.appendChild(el('div', { class: 'kb-others-h', text: '他の人のToDo' }));
+        if (mineShown()) col.appendChild(el('div', { class: 'kb-others-h', text: '他の人のToDo' })); // 一人を選んでいるときは、その人の ToDo だけなので、見出しは要らない
         addCards(col, oth, othersCard, status + ':' + todoWho());
       }
-      if (status === 'todo') col.appendChild(todoAddControl('mgr', refocus)); // 未着手の一番下に「＋ 追加」
+      if (status === 'todo' && mineShown()) col.appendChild(todoAddControl('mgr', refocus)); // 未着手の一番下に「＋ 追加」（他の人を見ているときは出さない。足しても、その人の列には出ないため）
       if (status === 'done' && items.length && !collapsed) {
         col.appendChild(el('button', { class: 'btn small danger', type: 'button', text: '完了をすべて削除', onclick: function () {
           if (!window.confirm('完了したToDo ' + S.done.length + '件を、すべて削除します。元に戻せません。よろしいですか？')) return;
@@ -3110,6 +3113,9 @@
   setInterval(function () { if (!document.hidden) memoRefreshDays(true); }, 60000);
   window.addEventListener('focus', function () { memoRefreshDays(true); });
 
+  /* 「カレンダーに入れる」「過去の日報」のボタンは、一旦隠している（v1.124.0。ユーザーの指示）。戻すときは true にし、画面テスト memoauto・memo4 も戻す。
+     過去の日報の控えは、隠しているあいだも、日が進むたびにサーバーに残る */
+  var MEMO_MORE = false;
   /* 過去の日報（日が進んだときの控え）を見る・コピーする */
   function openMemoHistory() {
     api('memo_get').then(function (j) { if (S.memo) S.memo.history = j.history; showMemoHistory(j.history || []); }).catch(fail);
@@ -3144,16 +3150,15 @@
     box.appendChild(el('h2', { text: 'メモ（日報用）' }));
     box.appendChild(el('div', { class: 'memo-bar' },
       tool(el('s', { text: '取り消し線' }), '選んだ文字に取り消し線（何も選ばなければ、その行全体）。Ctrl + Shift + X', toggleStrike),
-      tool('日報にコピー', '書式つきでコピー（メールなどに貼ると、取り消し線が残る）', function () { copyMemo(false); }, 'primary'),
-      tool('テキストでコピー', '文字だけでコピー（取り消し線は線の文字で表す）', function () { copyMemo(true); }),
-      tool('カレンダーに入れる', '日報の当日・次回出勤日の項目のうち、カレンダーに無い行を、その日の業務の予定として入れる（取り消し線の行は、完了として）', memoToCalendar)));
+      tool('テキストでコピー', '文字だけでコピー（取り消し線は線の文字で表す）', function () { copyMemo(true); }, 'primary'), // 「日報にコピー」（書式つき）は、貼る先で効かないので外した（v1.124.0）
+      MEMO_MORE ? tool('カレンダーに入れる', '日報の当日・次回出勤日の項目のうち、カレンダーに無い行を、その日の業務の予定として入れる（取り消し線の行は、完了として）', memoToCalendar) : null));
     box.appendChild(el('div', { class: 'memo-bar' },
       tool('雛形に戻す', '日報を、雛形（標準は、お疲れ様です〜よろしくお願いいたします。「雛形の設定」で、自分の文面にできる）に置き換える', function () {
         if (memoLines(memoEd).length && !window.confirm('いまの日報を、雛形で置き換えます（当日・次回出勤日の項目は空になります）。よろしいですか？')) return;
         memoInit('', S.memo, null); memoCalSync(); memoTranscribe(); memoSig = memoCurSig(); memoChanged(); // 雛形に戻しても、カレンダーの予定は入る
       }, 'ghost'),
       tool('雛形の設定', '「雛形に戻す」で戻る文面を、自分の文面に決める', openMemoTemplate, 'ghost'),
-      tool('過去の日報', '日が進んだときの、前の日の日報の控えを見る', openMemoHistory, 'ghost')));
+      MEMO_MORE ? tool('過去の日報', '日が進んだときの、前の日の日報の控えを見る', openMemoHistory, 'ghost') : null));
     if (!S.memo) { box.appendChild(el('p', { class: 'hint', text: '読み込み中…' })); memoRefreshDays(true); return; }
     memoStatusEl = el('span', { class: 'memo-status', role: 'status' });
     memoEd = el('div', { class: 'memo-editor memo-single', contenteditable: 'true', role: 'textbox', 'aria-multiline': 'true', 'aria-label': 'メモ（日報用）', spellcheck: 'false' });
