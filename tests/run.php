@@ -2447,6 +2447,14 @@ check('反映: config.php と install.php を入れない', [is_file("$stageDir/
 check('反映: PDF を読む部品（PDF.js）と、日本語の文字の対応表（.bcmap）も入れる', [is_file("$stageDir/public/assets/vendor/pdfjs-4.10.38/pdf.min.js"), is_file("$stageDir/public/assets/vendor/pdfjs-4.10.38/pdf.worker.min.js"), is_file("$stageDir/public/assets/vendor/pdfjs-4.10.38/load.js"), is_file("$stageDir/public/assets/vendor/pdfjs-4.10.38/cmaps/UniJIS-UCS2-H.bcmap")], [true, true, true, true]);
 exec('rm -rf ' . escapeshellarg($stageDir));
 
+// ---- 新しいセッションが最初に読む文書を、軽いままに保つ（2026-12-02 ユーザーの選択。Hub と同じ決まり）
+// CLAUDE.md が引き継ぎメモを `@` でまるごと取り込むので、メモは「今」だけにし、各版の経緯は docs/history/ へ移す。
+$docChars = function (string $f): int { $s = @file_get_contents(__DIR__ . '/../' . $f); if ($s === false) { return -1; } $n = preg_match_all('/./su', $s); return $n === false ? strlen($s) : $n; }; // 正しくない UTF-8 はバイト数で数える
+$n = $docChars('CLAUDE.md');
+check("最初に読む文書: CLAUDE.md は 3,000字まで（今 {$n} 字）", $n >= 0 && $n <= 3000, true);
+$n = $docChars('docs/HANDOFF.md');
+check("最初に読む文書: 引き継ぎメモは 8,000字まで（今 {$n} 字。済んだことは docs/history/ へ）", $n >= 0 && $n <= 8000, true);
+
 echo "\n結果: 成功 $pass / 失敗 $fail\n";
 // 後片付け
 $rm = function ($p) use (&$rm) { if (is_dir($p) && !is_link($p)) { foreach (scandir($p) as $f) { if ($f !== '.' && $f !== '..') { $rm($p . '/' . $f); } } @rmdir($p); } else { @unlink($p); } };
