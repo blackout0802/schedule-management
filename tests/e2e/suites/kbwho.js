@@ -54,5 +54,8 @@ const col = s => '#todo-mgr .kb-col.' + s;
   // 特定の人だけ（鈴木さん）: 一人なので、見出しで分けない
   await y.selectOption('#todo-mgr .todo-who select', { label: '鈴木 一郎さん' }); await y.waitForSelector(col('todo') + ' .kb-card.other:has-text("鈴木の未着手C")');
   ok('特定の人を選んだときは、分けない（これまでどおり）', (await y.locator('#todo-mgr .kb-who-h').count()) === 0);
+  const mine = await y.locator('#todo-mgr .kb-card:not(.other)').count();
+  ok('特定の人を選んだときは、自分の ToDo は出ない（その人の ToDo だけ）', mine === 0 && (await y.locator('#todo-mgr .kb-card.other').count()) > 0, mine);
+  ok('特定の人を選んだときは、「＋ 追加」と「他の人のToDo」の見出しを出さない', (await y.locator('#todo-mgr .kb-others-h').count()) === 0 && (await y.locator('#todo-mgr .todo-add-btn, #todo-mgr form').count()) === 0);
   await b.close(); console.log(fails ? fails + ' 件失敗' : 'すべて成功'); process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

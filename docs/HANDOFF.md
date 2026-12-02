@@ -2,12 +2,13 @@
 
 新しいセッションの最初に、これを読む（CLAUDE.md の `@` で取り込まれる）。最終更新: 2026-12-02。
 
-**このメモの決まり**: ここには「今」だけを書く（上書きする）。各版で入れたものの中身・確かめたこと・テストの落ち方の経緯は `docs/history/年-月.md` に足す（今は `2026-12.md`。〜12/2 の分は `2026-11.md`）。このメモは 8,000字・CLAUDE.md は 3,000字まで（`php tests/run.php` の最後が見る）。超えそうなら、済んだものを記録へ移す。
+**このメモの決まり**: ここには「今」だけを書く（上書きする）。各版で入れたものの中身・確かめたこと・テストの落ち方の経緯は `docs/history/年-月.md` に足す（今は `2026-12.md`。12/2 の slim 化までの分は `2026-11.md`）。このメモは 8,000字・CLAUDE.md は 3,000字まで（`php tests/run.php` の最後が見る）。超えそうなら、済んだものを記録へ移す。
 
 ## 1. アプリと今の版
 
 - PHP + MariaDB/SQLite の、小さな会社向けのスケジュール管理。画面は日本語。本番 `https://schedule-management.skym.ink/public/index.php`。
-- **v1.123.3**（SCHEMA_VERSION 38）。本番ブランチ `claude/intelligent-brahmagupta-qhk963`（GitHub の既定のブランチ。main は無い）と本番は同じ（2026-12-02 に PR #85 で出た）。
+- **v1.124.0**（SCHEMA_VERSION 38）。本番ブランチ `claude/intelligent-brahmagupta-qhk963`（GitHub の既定のブランチ。main は無い）。v1.124.0 は作業ブランチ `claude/todo-owner-memo-buttons` から push（`docs/history/2026-12.md`）。
+- 日報の「カレンダーに入れる」「過去の日報」のボタンは一旦隠している（`app.js` の `MEMO_MORE`。戻すときは画面テストも戻す）。
 - Hub からの一括ログイン（`public/sso.php`）・段階6（Hub から入った社員はふつうのログインを使えない。管理者・家族は使える）・共通の上の帯（`hub-bar.*`）・家族は一度ログインした端末でログインしたまま（v1.123.0）まで入っている。
 
 ## 2. 毎回の進め方（ユーザーとの約束）

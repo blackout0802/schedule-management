@@ -86,12 +86,9 @@ const ok = (n, c, x) => { console.log((c ? 'OK  ' : 'NG  ') + n, c ? '' : JSON.s
   ok('新しい次回出勤日には、新しい当日の項目が転記される', nx.length === rolled.filter(x => !x.startsWith('【')).length && nx.every(x => x.includes('[tr]')), nx);
   // 過去の日報（控え）
   await p.waitForTimeout(1200);
-  await p.locator('button:has-text("過去の日報")').click(); await p.waitForSelector('.modal');
-  await p.waitForTimeout(700);
-  const hv = await p.locator('.memo-hist-view').innerText();
-  ok('過去の日報に、日が進む前の日報が残っている', hv.includes('基本契約書・NDAの格納') && hv.includes('藤原さんの注文書作成・送付'), hv);
-  await p.screenshot({ path: 'memo4-hist.png' });
-  await p.click('.modal button:has-text("閉じる")');
+  // 「過去の日報」のボタンは一旦隠した（v1.124.0）。控えは、隠しているあいだもサーバーに残る（API で見る）
+  const hv = await p.evaluate(async () => { const g = await (await fetch('api.php?action=memo_get')).json(); if (!g.history || !g.history.length) return ''; return (await (await fetch('api.php?action=memo_history&day=' + g.history[0])).json()).html || ''; });
+  ok('過去の日報の控えに、日が進む前の日報が残っている', hv.includes('基本契約書・NDAの格納') && hv.includes('藤原さんの注文書作成・送付'), hv);
   await p.screenshot({ path: 'memo4.png', fullPage: true });
   ok('JSエラーなし', errs.length === 0, errs);
   await b.close(); console.log(fails ? fails + ' 件失敗' : 'すべて成功'); process.exit(fails ? 1 : 0);
