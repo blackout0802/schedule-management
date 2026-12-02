@@ -846,6 +846,9 @@ function handle_api(): void
                 if ((int)$target['id'] === (int)$user['id'] && ($role !== 'admin' || !$active)) {
                     api_fail('自分自身の管理者権限と利用状態は変更できません。');
                 }
+                if ($target['role'] !== $role && (string)($target['portal_linked_at'] ?? '') !== '') { // Hub から入る人の権限は、入るたびに Hub にそろえる（src/sso.php の sso_user_for。2026-12-02）
+                    api_fail('Hub から入る人の権限は、Hub に合わせます（Hub の管理者は管理者、ほかは一般）。変えるときは、Hub で変えてください。');
+                }
                 $dup = row('SELECT id FROM users WHERE email = ? AND id <> ?', [$email, $target['id']]);
                 if ($dup) {
                     api_fail('そのメールアドレスは使われています。');

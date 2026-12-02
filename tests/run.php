@@ -2349,7 +2349,8 @@ check('Hub: 期限が長すぎるものは使えない', sso_receive(sso_test_ti
 $stt = sso_test_start();
 check('Hub: 形の違うもの', [sso_receive(''), sso_receive('v1.a.b'), sso_receive(str_repeat('a', 5000))], ['invalid', 'invalid', 'invalid']);
 $stt = sso_test_start();
-check('Hub: このアプリにいない人は入れない', sso_receive(sso_test_ticket($kp, ['state' => $stt, 'email' => 'nobody@example.com'])), 'nouser');
+check('Hub: メールの形でなければ入れない', sso_receive(sso_test_ticket($kp, ['state' => $stt, 'email' => 'nobody'])), 'nouser');
+logout();
 $stt = sso_test_start();
 $_SESSION['sso_state']['at'] = time() - SSO_STATE_SECONDS - 1;
 check('Hub: state は10分で切れる', sso_receive(sso_test_ticket($kp, ['state' => $stt])), 'expired');
@@ -2360,8 +2361,79 @@ logout();
 check('Hub: 同じチケットは2回使えない', [sso_receive($tk), $_SESSION['uid'] ?? null], ['expired', null]);
 q('UPDATE users SET active = 0 WHERE id = ?', [$b['id']]);
 $stt = sso_test_start();
-check('Hub: 止めた人は入れない', sso_receive(sso_test_ticket($kp, ['state' => $stt, 'email' => 'b@example.com'])), 'nouser');
+check('Hub: このアプリで止めた人は入れない（Hub で使えても。作り直さない）', [sso_receive(sso_test_ticket($kp, ['state' => $stt, 'email' => 'b@example.com'])), (int)row('SELECT COUNT(*) AS c FROM users WHERE email = ?', ['b@example.com'])['c']], ['stopped', 1]);
 q('UPDATE users SET active = 1 WHERE id = ?', [$b['id']]);
+
+// ---- アカウントを Hub に一本化（v1.125.0。Hub の docs/DESIGN.md の 12）: いなければ自動で作る・役割と表示名は Hub にそろえる ----
+$hubIn = function (array $over) use ($kp) {
+    logout();
+    $stt = sso_test_start();
+    $r = sso_receive(sso_test_ticket($kp, $over + ['state' => $stt]));
+    $u = isset($_SESSION['uid']) ? row('SELECT * FROM users WHERE id = ?', [$_SESSION['uid']]) : null;
+    return [$r, $u];
+};
+[$r, $nu] = $hubIn(['email' => 'Nobody@Example.com', 'name' => '新顔 五郎']);
+check('一本化: このアプリにいない Hub の人は、自動で作って入れる（メールは小文字・一般・名前は Hub・Hub から入った印）', [$r, $nu['email'] ?? '', $nu['role'] ?? '', $nu['name'] ?? '', (string)($nu['portal_linked_at'] ?? '') !== '', (int)($nu['must_change_password'] ?? 1)], ['', 'nobody@example.com', 'member', '新顔 五郎', true, 0]);
+check('一本化: 作った記録が残る', (int)row("SELECT COUNT(*) AS c FROM audit_log WHERE type = 'user' AND action = 'add' AND label = '新顔 五郎' AND detail LIKE 'Hub から初めて入った%'")['c'], 1);
+[$r, $nu2] = $hubIn(['email' => 'nobody@example.com', 'name' => '新顔 五郎']);
+check('一本化: 2回目は、同じ利用者で入る（増やさない）', [$r, (int)($nu2['id'] ?? 0) === (int)$nu['id'], (int)row('SELECT COUNT(*) AS c FROM users WHERE email = ?', ['nobody@example.com'])['c']], ['', true, 1]);
+logout();
+check('一本化: 自動で作った人は、ふつうのログインでは入れない（パスワードはだれも知らない）', login_attempt('nobody@example.com', ''), null);
+[$r, $nu3] = $hubIn(['email' => 'nobody@example.com', 'name' => '新顔　五郎（改）', 'admin' => true]);
+check('一本化: Hub の管理者になったら、このアプリでも管理者・名前も Hub にそろえる', [$nu3['role'] ?? '', $nu3['name'] ?? ''], ['admin', '新顔　五郎（改）']);
+[$r, $nu4] = $hubIn(['email' => 'nobody@example.com', 'name' => '新顔　五郎（改）']);
+check('一本化: Hub の管理者を外したら、一般に戻す', $nu4['role'] ?? '', 'member');
+check('一本化: そろえた記録が残る', (int)row("SELECT COUNT(*) AS c FROM audit_log WHERE type = 'user' AND action = 'update' AND detail LIKE 'Hub に合わせた%'")['c'], 2);
+[$r, $nu5] = $hubIn(['email' => 'noname@example.com', 'name' => '']);
+check('一本化: Hub の名前が空なら、メールの @ の前を名前にする', $nu5['name'] ?? '', 'noname');
+[$r, $nu6] = $hubIn(['email' => 'longname@example.com', 'name' => str_repeat('あ', 61)]);
+check('一本化: 名前が60文字を超えるときも、@ の前にする（表の長さ）', $nu6['name'] ?? '', 'longname');
+create_user('家族の人', 'fam-hub@example.com', 'password1', 'family');
+[$r, $nf] = $hubIn(['email' => 'fam-hub@example.com']);
+check('一本化: 家族のアカウントのメールでは、Hub から入れない（家族は持ち主が管理する）', [$r, $nf, row('SELECT role FROM users WHERE email = ?', ['fam-hub@example.com'])['role']], ['family', null, 'family']);
+logout();
+q("DELETE FROM users WHERE email IN ('nobody@example.com', 'noname@example.com', 'longname@example.com', 'fam-hub@example.com')");
+
+// ---- Hub で止めた・外した人は、5分ごとに Hub に聞いて、ログインを終える（v1.125.0。Hub の docs/DESIGN.md の 11） ----
+$hubDir = $tmp . '/fakehub';
+@mkdir($hubDir . '/public', 0777, true);
+file_put_contents($hubDir . '/public/sso_check.php', '<?php $d = dirname(__DIR__); file_put_contents("$d/got", (string)($_POST["ticket"] ?? "")); $a = (string)@file_get_contents("$d/answer");'
+    . ' if ($a === "down") { http_response_code(500); exit; } header("Content-Type: application/json"); echo json_encode(["ok" => true, "allowed" => $a !== "false"]);');
+$hubPort = 18000 + random_int(100, 900);
+$hubSrv = proc_open(['php', '-S', '127.0.0.1:' . $hubPort, '-t', $hubDir], [1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']], $hubPipes);
+usleep(500000);
+$GLOBALS['SSO_CFG']['portal_allow_http'] = true;
+$GLOBALS['SSO_CFG']['portal_url'] = 'http://127.0.0.1:' . $hubPort . '/public/';
+$GLOBALS['SSO_CFG']['portal_recheck_seconds'] = 0;
+$answer = function (string $v) use ($hubDir) { file_put_contents($hubDir . '/answer', $v); };
+$answer('true');
+logout();
+$stt = sso_test_start();
+$tk = sso_test_ticket($kp, ['state' => $stt]);
+sso_receive($tk);
+check('聞き直し: Hub が「使える」と答えれば、そのまま使える', (int)(current_user()['id'] ?? 0), (int)$a['id']);
+check('聞き直し: Hub には、ログインのときのチケットを送る', (string)@file_get_contents($hubDir . '/got'), $tk);
+$answer('down');
+check('聞き直し: Hub が答えないときは、そのまま使える（仕事を止めない）', (int)(current_user()['id'] ?? 0), (int)$a['id']);
+$answer('false');
+check('聞き直し: Hub が「使えない」と答えたら、ログインを終える', [current_user(), $_SESSION['uid'] ?? null], [null, null]);
+$GLOBALS['SSO_CFG']['portal_recheck_seconds'] = 300;
+$answer('true');
+$stt = sso_test_start();
+sso_receive(sso_test_ticket($kp, ['state' => $stt]));
+$answer('false');
+check('聞き直し: ふだんは5分たつまで聞かない', (int)(current_user()['id'] ?? 0), (int)$a['id']);
+logout();
+@unlink($hubDir . '/got');
+$GLOBALS['SSO_CFG']['portal_recheck_seconds'] = 0;
+q("UPDATE users SET role = 'admin' WHERE id = ?", [$b['id']]);
+login_attempt('b@example.com', 'password1');
+check('聞き直し: ふつうのログインの人には聞かない', [(int)(current_user()['id'] ?? 0), is_file($hubDir . '/got')], [(int)$b['id'], false]);
+logout();
+q("UPDATE users SET role = 'member' WHERE id = ?", [$b['id']]);
+proc_terminate($hubSrv);
+unset($GLOBALS['SSO_CFG']['portal_recheck_seconds'], $GLOBALS['SSO_CFG']['portal_allow_http']);
+$GLOBALS['SSO_CFG']['portal_url'] = 'https://portal.skym.ink/public/';
 
 // ---- Hub の段階6: Hub から一度でも入った人は、ふつうのログインを使えない（管理者は使える） ----
 logout();

@@ -48,6 +48,14 @@ function current_user(): ?array
         return null;
     }
     $_SESSION['pwv'] = (string)$u['pwv'];
+    // Hub で止められた・外された人は、5分ごとに Hub に聞いて、ログインを終える（src/sso.php の sso_hub_revoked。Hub の docs/DESIGN.md の 11）
+    if (isset($_SESSION['hub_t'])) {
+        require_once __DIR__ . '/sso.php';
+        if (sso_hub_revoked()) {
+            $_SESSION = [];
+            return null;
+        }
+    }
     if (time() - (int)($_SESSION['seen'] ?? 0) >= 600) { // 最後に使った日時は、10分に1回だけ記録する（毎回は書かない）
         $_SESSION['seen'] = time();
         try {
