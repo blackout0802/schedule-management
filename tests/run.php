@@ -2525,12 +2525,13 @@ check('反映: PDF を読む部品（PDF.js）と、日本語の文字の対応�
 exec('rm -rf ' . escapeshellarg($stageDir));
 
 // ---- 新しいセッションが最初に読む文書を、軽いままに保つ（2026-12-02 ユーザーの選択。Hub と同じ決まり）
-// CLAUDE.md が引き継ぎメモを `@` でまるごと取り込むので、メモは「今」だけにし、各版の経緯は docs/history/ へ移す。
+// CLAUDE.md は「大事な決まり」と読む文書の案内だけ。引き継ぎメモは「今」だけにし、各版の経緯は docs/history/ へ移す（2026-12-03 から `@` で取り込まない）。
 $docChars = function (string $f): int { $s = @file_get_contents(__DIR__ . '/../' . $f); if ($s === false) { return -1; } $n = preg_match_all('/./su', $s); return $n === false ? strlen($s) : $n; }; // 正しくない UTF-8 はバイト数で数える
 $n = $docChars('CLAUDE.md');
 check("最初に読む文書: CLAUDE.md は 3,000字まで（今 {$n} 字）", $n >= 0 && $n <= 3000, true);
 $n = $docChars('docs/HANDOFF.md');
 check("最初に読む文書: 引き継ぎメモは 8,000字まで（今 {$n} 字。済んだことは docs/history/ へ）", $n >= 0 && $n <= 8000, true);
+check('最初に読む文書: CLAUDE.md は、ほかの文書を `@` でまるごと取り込まない', preg_match('/^@\S/m', (string)@file_get_contents(__DIR__ . '/../CLAUDE.md')), 0);
 
 echo "\n結果: 成功 $pass / 失敗 $fail\n";
 // 後片付け

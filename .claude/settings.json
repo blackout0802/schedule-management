@@ -12,5 +12,8 @@
         ]
       }
     ]
-  }
+  },
+  "claudeMdExcludes": [
+    "**/hub/CLAUDE.md"
+  ]
 }
