@@ -7,7 +7,7 @@
 ## 1. アプリと今の版
 
 - PHP + MariaDB/SQLite の、小さな会社向けのスケジュール管理。画面は日本語。本番 `https://schedule-management.skym.ink/public/index.php`。
-- **v1.125.2**（SCHEMA_VERSION 38。日報の「テキストでコピー」を書式つきに戻した。`docs/history/2026-12.md`）。本番ブランチ `claude/intelligent-brahmagupta-qhk963`。v1.124.x は作業ブランチ `claude/todo-owner-memo-buttons`・`claude/todo-who-tab` から push（`docs/history/2026-12.md`）。
+- **v1.125.2**（SCHEMA_VERSION 38。日報の「テキストでコピー」を書式つきに戻した。12/3 本番・**石川さんの実機で Slack に取り消し線つきで貼れた**。`docs/history/2026-12.md`）。本番ブランチ `claude/intelligent-brahmagupta-qhk963`。v1.124.x は作業ブランチ `claude/todo-owner-memo-buttons`・`claude/todo-who-tab` から push（`docs/history/2026-12.md`）。
 - 日報の「カレンダーに入れる」「過去の日報」のボタンは一旦隠している（`app.js` の `MEMO_MORE`。戻すときは画面テストも戻す）。
 - Hub からの一括ログイン（`public/sso.php`）・段階6（Hub から入った社員はふつうのログインを使えない。管理者・家族は使える）・共通の上の帯（`hub-bar.*`）・家族は一度ログインした端末でログインしたまま（v1.123.0）・**アカウントの Hub への一本化（v1.125.x。12/3 本番）**まで入っている。一本化: いない人は Hub から初めて入ったときに作る・役割（Hub の管理者→管理者、ほか→一般）と名前を入るたびに Hub にそろえる（社員の管理では権限を変えられない）・家族のメールは結びつけない・5分ごとに Hub に聞き直す（`current_user` → `sso_hub_revoked`）。
 
