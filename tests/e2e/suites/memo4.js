@@ -64,6 +64,9 @@ const ok = (n, c, x) => { console.log((c ? 'OK  ' : 'NG  ') + n, c ? '' : JSON.s
   const clip = await p.evaluate(() => navigator.clipboard.readText());
   ok('コピーすると、挨拶から締めまで、日付の行つきで1つのテキスト', clip.startsWith('お疲れ様です。') && /【\d+\/\d+　予定・To Do】/.test(clip) && clip.includes('以上となります。'), clip.slice(0, 200));
   ok('コピーでは、取り消し線は線の文字になる', clip.includes('基̶本̶契̶約̶書̶'), clip);
+  // 書式つき(HTML)も入る。Slack はこちらを使い、取り消し線のまま貼られる（文字だけだと、線の結合文字が □ に化けた。v1.125.2）
+  const clipHtml = await p.evaluate(async () => { const items = await navigator.clipboard.read(); for (const it of items) if (it.types.includes('text/html')) return await (await it.getType('text/html')).text(); return ''; });
+  ok('コピーには書式つき(HTML)も入り、取り消し線は <s> で、線の結合文字は入らない', /<s[^>]*>[^<]*基本契約書/.test(clipHtml) && !clipHtml.includes('\u0336') && clipHtml.includes('以上となります。'), clipHtml.slice(0, 300));
   // 見出しの言葉を書き換える（日付のところは、自動のまま）
   await p.evaluate(() => { document.querySelectorAll('.memo-single div[data-md]').forEach(h => { const m = h.textContent.match(/^【(\d+\/\d+)/); h.textContent = '【' + m[1] + '　本日の予定】'; }); document.querySelector('.memo-single').dispatchEvent(new Event('input', { bubbles: true })); });
   await p.waitForTimeout(1300);
