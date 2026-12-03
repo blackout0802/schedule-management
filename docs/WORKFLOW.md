@@ -63,7 +63,7 @@ git switch -c claude/<内容> origin/claude/intelligent-brahmagupta-qhk963
 ```
 
 - Claude に頼む（Claude は、始めに `CLAUDE.md` → `docs/HANDOFF.md` を読む）。
-- 確かめる: `php tests/run.php`、`bash tests/e2e/run.sh <関係するテスト>`（全部をまとめて流すのは、`docs/HANDOFF.md` の 2 の約束どおり）。
+- 確かめる: `php tests/run.php`、`bash tests/e2e/run.sh <関係するテスト>`（全部をまとめて流すのは、`CLAUDE.md` の約束どおり）。
 - 区切りで:
 
 ```bash
@@ -199,3 +199,12 @@ bash tests/e2e/run.sh agenda insp
 - clone は iCloud・OneDrive など、クラウド同期されるフォルダの外（`~/dev`）に置く（Mac の「書類」「デスクトップ」は、iCloud の同期をオンにしていると対象になる）。
 
 6. Claude Code でフォルダを開き、初めの知らせ（【Git の同期の確認】）が出ることを見る。
+- **この Mac（2026-12-02 から）**: 作業の場所は `~/Documents/アプリ開発/hub/apps/schedule-management`（Hub の下の `apps/`。Hub の `docs/APPS.md`）。PHP は 8.3 で流す（`export PATH=/opt/homebrew/opt/php@8.3/bin:$PATH`。8.5 だと `src/slack.php` の非推奨警告が API の返事に混ざって落ちる）。その回で最初にログインする画面テストが `.cal` 待ちで落ちることがある（2本目から通る）。`add`・`lk`・`sc`・`sl`・`memo5`・`tdimg`・`adm-mobile` は、変更の前の版でも落ちる（この Mac の都合・日付）。
+- **会社用 Windows の PC**: セキュリティのソフトが `tests/e2e/lib/seed.php` を消すので、`%TEMP%` の下の `git worktree` か、seed の写しで流す（`seed.php` をコミットに入れない）。
+
+## 7. 自動デプロイで間違えやすいこと
+
+- `.github/workflows/test.yml`: unit（PHP 7.4/8.1/8.3）・mariadb・compat・e2e がすべて通ったときだけ `deploy`（FTPS）。`pull_request` では流さない。作業ブランチで文書だけを変えたときは e2e を飛ばす（本番ブランチではいつも流す）。
+- `GITHUB_TOKEN` でのマージでは本番ブランチのワークフローが動かないので、`auto-merge` が `gh workflow run tests --ref <本番ブランチ>` で始める。
+- 反映するのは一番上の `.htaccess` と `public/ src/ sql/ bin/`（`tools/stage_deploy.py`）。**一番上の `.htaccess` を反映から外さない**（サーバーから消えて `config.php` が見える。`tests/run.php` の「反映」が見る）。サーバーの `.ftp-deploy-sync-state-schedule.json` は消さない。
+- 本番の cron は notify（10分おき）の1つだけ（Slack の朝・夕方・自動バックアップ・繰り返し業務の作成）。FTP やサーバーのパスワードを変えたら、GitHub の Secrets もユーザーが直す。
