@@ -2532,6 +2532,8 @@ check("最初に読む文書: CLAUDE.md は 3,000字まで（今 {$n} 字）", $
 $n = $docChars('docs/HANDOFF.md');
 check("最初に読む文書: 引き継ぎメモは 8,000字まで（今 {$n} 字。済んだことは docs/history/ へ）", $n >= 0 && $n <= 8000, true);
 check('最初に読む文書: CLAUDE.md は、ほかの文書を `@` でまるごと取り込まない', preg_match('/^@\S/m', (string)@file_get_contents(__DIR__ . '/../CLAUDE.md')), 0);
+$claudeMd = (string)@file_get_contents(__DIR__ . '/../CLAUDE.md');
+check('最初に読む文書: CLAUDE.md は、引き継ぎメモを作業を始めるときに読ませる（質問だけの回では読まない。2026-12-04）', preg_match('/HANDOFF\.md.*作業を始めるとき/u', $claudeMd) === 1 && preg_match('/最初に.*HANDOFF/u', $claudeMd) === 0, true);
 
 echo "\n結果: 成功 $pass / 失敗 $fail\n";
 // 後片付け
