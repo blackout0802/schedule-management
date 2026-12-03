@@ -6,6 +6,10 @@
 
 const SSO_STATE_SECONDS = 600; // Hub へ行って戻るまでの時間
 
+// 受け取り口（public/sso.php）は bootstrap・auth・sso だけを読むので、一本化（sso_user_for）で使う変更の履歴（audit_log）をここで読む。
+// v1.125.0 では読んでいなかったため、Hub から入ると名前・権限をそろえるところで止まり、だれも Hub から入れなかった（v1.125.1 で直した）
+require_once __DIR__ . '/audit.php';
+
 /** 設定（portal_url・portal_app_id・portal_pubkey）。テストでは $GLOBALS['SSO_CFG'] で上書きできる */
 function sso_cfg(string $key): string
 {
