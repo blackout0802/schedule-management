@@ -4034,7 +4034,7 @@
         body.appendChild(el('div', { class: 'scroll-x' }, el('table', { class: 't stack' },
           el('thead', null, el('tr', null, ['名前', 'メールアドレス', '権限', ''].map(function (h) { return el('th', { text: h }); }))),
           el('tbody', null, j.users.map(function (u) {
-            return el('tr', null, el('td', { text: u.name + (u.active ? '' : '（停止中）') + (u.must_change_password ? '（初回パスワード未変更）' : '') + (u.portal_linked && u.role !== 'admin' ? '（Hub で入る）' : '') }), el('td', { text: u.email }),
+            return el('tr', null, el('td', { text: u.name + (u.active ? '' : '（停止中）') + (u.must_change_password ? '（初回パスワード未変更）' : '') + (u.portal_linked ? '（Hub で入る）' : '') }), el('td', { text: u.email }),
               el('td', null, el('span', { class: 'pill' + (u.role === 'admin' ? ' admin' : ''), text: u.role === 'admin' ? '管理者' : '一般' })),
               el('td', { class: 'row-btns' }, el('button', { class: 'btn small', type: 'button', text: '編集', onclick: function () { openUserForm(u, refresh); } }),
                 u.id === S.me.user.id ? null : el('button', { class: 'btn small', type: 'button', text: 'パスワードをリセット', title: '新しい一時パスワードを作ります（本人は、次のログインで変更します）', onclick: function () { resetPasswordFor(u, refresh); } })));
@@ -4050,7 +4050,7 @@
     var f = {
       name: el('input', { name: 'name', required: true, maxlength: '60', value: u ? u.name : '' }),
       email: el('input', { name: 'email', type: 'email', required: true, value: u ? u.email : '' }),
-      role: el('select', { name: 'role' }, [['member', '一般'], ['admin', '管理者']].map(function (o) { return el('option', { value: o[0], text: o[1], selected: u && u.role === o[0] }); })),
+      role: el('select', { name: 'role', disabled: !!(u && u.portal_linked) }, [['member', '一般'], ['admin', '管理者']].map(function (o) { return el('option', { value: o[0], text: o[1], selected: u && u.role === o[0] }); })),
       pw: el('input', { name: 'password', type: 'password', autocomplete: 'new-password', minlength: '8', required: !u }),
       active: el('input', { type: 'checkbox', checked: u ? !!u.active : true, style: 'width:auto' })
     };
@@ -4062,6 +4062,8 @@
     } },
       el('div', { class: 'row' }, el('label', null, '名前', f.name), el('label', null, 'メールアドレス（ログインID）', f.email)),
       el('label', null, '権限', f.role),
+      u && u.portal_linked ? el('p', { class: 'hint', text: 'この人は Hub から入ります。権限と名前は、Hub から入るたびに Hub に合わせます（Hub の管理者は管理者、ほかは一般）。変えるときは、Hub で変えてください。' }) : null,
+      u ? null : el('p', { class: 'hint', text: 'Hub の社員は、ここで追加しなくても、初めて Hub から入ったときに自動で追加されます（アカウントは Hub に一本化しています）。ここでの追加は、Hub を使わない人だけです。' }),
       el('label', null, u ? '新しいパスワード（変更する場合のみ・8文字以上）' : 'パスワード（8文字以上）', f.pw),
       u ? el('label', { style: 'flex-direction:row;align-items:center;display:flex;gap:6px' }, f.active, '利用を許可する（退職時などは外す）') : null,
       el('p', { class: 'hint', text: u ? 'パスワードを入力して保存すると、その人は次のログイン時に、新しいパスワードへの変更を求められます。' : 'ここで決めたパスワードは初期パスワードです。本人に伝えてください。最初のログイン時に、本人が別のパスワードへ変更します。' }),

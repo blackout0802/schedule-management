@@ -49,10 +49,29 @@ const orig = fs.readFileSync(CONFIG, 'utf8');
     await tryLogin(a, 'admin@example.com', 'adminpass1');
     await a.waitForSelector('.cal');
     ok('管理者は、Hub から入ったあとも、ふつうのログインで入れる', a.url().includes('index.php'), a.url());
-    // 社員の管理: Hub で入る社員に印（管理者には付けない）
+    // 社員の管理: Hub から入った人に印（v1.125.0 から管理者にも。権限と名前を Hub に合わせるため）
     await a.click('#btn-user'); await a.click('#btn-admin'); await a.waitForSelector('#set-users table');
     const ut = await a.locator('#set-users table').innerText();
-    ok('社員の管理に「（Hub で入る）」の印（Hub から入った社員だけ）', ut.includes('山田 花子（Hub で入る）') && !ut.includes('鈴木 一郎（Hub で入る）') && !ut.includes('管理者 太郎（Hub で入る）'), ut);
+    ok('社員の管理に「（Hub で入る）」の印（Hub から入った人だけ）', ut.includes('山田 花子（Hub で入る）') && !ut.includes('鈴木 一郎（Hub で入る）') && ut.includes('管理者 太郎（Hub で入る）'), ut);
+    // 一本化（v1.125.0）: Hub から入る人の権限は、ここでは変えられない（欄が押せない）。まだの人は変えられる
+    const roleOff = async (name) => {
+      await a.locator('#set-users tr', { hasText: name }).locator('button', { hasText: '編集' }).click();
+      const d = await a.locator('select[name=role]').isDisabled();
+      await a.locator('.modal button', { hasText: 'キャンセル' }).last().click(); await a.waitForTimeout(200);
+      return d;
+    };
+    ok('一本化: Hub から入る社員の権限の欄は押せない', (await roleOff('山田 花子')) === true);
+    ok('一本化: まだ Hub から入っていない社員の権限の欄は押せる', (await roleOff('鈴木 一郎')) === false);
+    const saveAs = (email, role) => a.evaluate(async ([em, ro]) => {
+      const csrf = document.getElementById('app').getAttribute('data-csrf');
+      const u = (await (await fetch('api.php?action=users_list')).json()).users.find((x) => x.email === em);
+      const r = await fetch('api.php?action=user_save', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf }, body: JSON.stringify({ id: u.id, name: u.name, email: u.email, role: ro, password: '', active: 1 }) });
+      return [r.status, (await r.json()).error || ''];
+    }, [email, role]);
+    const r1 = await saveAs('yamada@example.com', 'admin');
+    ok('一本化: Hub から入る社員の権限は、API でも変えられない', r1[0] === 400 && r1[1].includes('Hub に合わせます'), r1);
+    const r2 = await saveAs('yamada@example.com', 'member');
+    ok('一本化: 同じ権限のままなら、保存できる', r2[0] === 200, r2);
 
     // 4) Hub の仕組みが使えない（鍵が無い）ときは、だれも止めない
     fs.writeFileSync(CONFIG, orig);

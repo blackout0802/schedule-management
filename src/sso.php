@@ -30,10 +30,16 @@ function portal_only(array $u): bool
     return (bool)($GLOBALS['SSO_CFG']['portal_only'] ?? cfg('portal_only', true)) && sso_on() && !is_admin($u) && ($u['role'] ?? '') !== 'family' && (string)($u['portal_linked_at'] ?? '') !== '';
 }
 
+/** http の Hub を許すか（手元の確かめ用の設定 portal_allow_http。テストでは $GLOBALS['SSO_CFG'] で上書きできる） */
+function sso_allow_http(): bool
+{
+    return (bool)($GLOBALS['SSO_CFG']['portal_allow_http'] ?? cfg('portal_allow_http', false));
+}
+
 /** Hub の URL が正しい形か（http は手元の確かめ用 portal_allow_http のときだけ） */
 function portal_url_ok(): bool
 {
-    return (bool)preg_match(cfg('portal_allow_http', false) ? '~^https?://[^\s"\'<>?#]+/$~' : '~^https://[^\s"\'<>?#]+/$~', sso_cfg('portal_url'));
+    return (bool)preg_match(sso_allow_http() ? '~^https?://[^\s"\'<>?#]+/$~' : '~^https://[^\s"\'<>?#]+/$~', sso_cfg('portal_url'));
 }
 
 /**
@@ -47,7 +53,7 @@ function portal_nav(array $u): ?array
     if (!portal_url_ok() || ($u['role'] ?? '') === 'family') {
         return null;
     }
-    $re = cfg('portal_allow_http', false) ? '~^https?://[^\s"\'<>]+$~' : '~^https://[^\s"\'<>]+$~';
+    $re = sso_allow_http() ? '~^https?://[^\s"\'<>]+$~' : '~^https://[^\s"\'<>]+$~';
     $apps = [];
     foreach ((array)($GLOBALS['SSO_CFG']['portal_apps'] ?? cfg('portal_apps', [])) as $a) {
         if (!is_array($a) || !is_string($a['id'] ?? null) || !is_string($a['name'] ?? null) || $a['id'] === sso_cfg('portal_app_id')) {
@@ -114,7 +120,7 @@ function sso_start(): string
 
 /**
  * 受け取り口（POST）: チケットを確かめて、ログインする。
- * @return string '' ならログインした。ほかは理由: invalid | expired | nouser | off
+ * @return string '' ならログインした。ほかは理由: invalid | expired | nouser | stopped | family | off
  */
 function sso_receive(string $ticket): string
 {
@@ -131,13 +137,136 @@ function sso_receive(string $ticket): string
     if (!is_array($st) || !is_string($st['v'] ?? null) || time() - (int)($st['at'] ?? 0) > SSO_STATE_SECONDS || !hash_equals($st['v'], $d['state'])) {
         return 'expired';
     }
-    $u = row('SELECT * FROM users WHERE email = ?', [strtolower(trim($d['email']))]);
-    if (!$u || (int)$u['active'] !== 1) {
-        return 'nouser';
+    $email = strtolower(trim($d['email']));
+    if (filter_var($email, FILTER_VALIDATE_EMAIL) === false || strlen($email) > 190) {
+        return 'nouser'; // メールの形のときだけ（users.email は190文字まで）
+    }
+    $u = sso_user_for($email, $d);
+    if (is_string($u)) {
+        return $u;
     }
     // 上の帯の「アプリ」で、経理のアプリを出すか（Hub の一覧と同じく、経理か管理者）。入るたびに、Hub の今の値にそろえる
     // portal_linked_at: Hub から初めて入った日時（この人は、次からふつうのログインを使えない。portal_only）
     q('UPDATE users SET portal_acc = ?, portal_linked_at = COALESCE(portal_linked_at, ?) WHERE id = ?', [(($d['accounting'] ?? false) === true || ($d['admin'] ?? false) === true) ? 1 : 0, now_str(), $u['id']]);
     login_start($u);
+    // あとで Hub に「今も使えるか」を聞き直すため（sso_hub_revoked）。サーバーのセッションにだけ置く。画面・記録には出さない
+    $_SESSION['hub_t'] = $ticket;
+    $_SESSION['hub_chk'] = time();
     return '';
+}
+
+/** チケットの名前（表示名）。空・長すぎるときは、メールの @ の前（users.name は60文字まで） */
+function sso_ticket_name(array $d, string $email): string
+{
+    $n = trim((string)preg_replace('/[\x00-\x1f\x7f]+/u', ' ', (string)($d['name'] ?? '')));
+    if ($n !== '' && mb_strlen($n) <= 60) {
+        return $n;
+    }
+    $at = strstr($email, '@', true);
+    return mb_substr($at !== false && $at !== '' ? $at : $email, 0, 60);
+}
+
+/**
+ * アカウントを Hub に一本化する（2026-12-02 ユーザーの指示「スケジュール管理と請求書のアカウントも、Hub に一本化して」。Hub の docs/DESIGN.md の 12。勤務表ツクールと同じ形）。
+ * Hub の人に当たる利用者を返す。いなければ作る。役割（Hub の管理者 → 管理者、ほかは一般）と表示名は、入るたびに Hub にそろえる。
+ * 家族のアカウントは、Hub と結びつけない（持ち主が管理する）。
+ * @return array|string 利用者（users の行）。入れないときは理由: stopped（このアプリで止めた） | family（家族のアカウントのメール）
+ */
+function sso_user_for(string $email, array $d)
+{
+    $role = ($d['admin'] ?? null) === true ? 'admin' : 'member';
+    $name = sso_ticket_name($d, $email);
+    $u = row('SELECT * FROM users WHERE email = ?', [$email]);
+    if (!$u) {
+        try {
+            // パスワードは、だれも知らない値（ふつうのログインでは入れない。要るときは、管理者が「パスワードをリセット」で付ける）
+            $id = create_user($name, $email, bin2hex(random_bytes(32)), $role);
+            audit_log('user', 'add', $name, $name, 'Hub から初めて入ったので追加（権限: ' . ($role === 'admin' ? '管理者' : '一般') . '）');
+        } catch (PDOException $e) {
+            // 同じ人が同時に2回入ってきたとき（メールは重ならない）は、先に作られた方を使う
+        }
+        $u = row('SELECT * FROM users WHERE email = ?', [$email]);
+        if (!$u) {
+            return 'nouser';
+        }
+        if (isset($id)) {
+            return $u;
+        }
+    }
+    if ($u['role'] === 'family') {
+        return 'family';
+    }
+    if ((int)$u['active'] !== 1) {
+        return 'stopped';
+    }
+    $ch = [];
+    if ($u['role'] !== $role) {
+        $ch[] = '権限 ' . ($u['role'] === 'admin' ? '管理者' : '一般') . ' → ' . ($role === 'admin' ? '管理者' : '一般');
+    }
+    if ($u['name'] !== $name) {
+        $ch[] = '名前「' . $u['name'] . '」→「' . $name . '」';
+    }
+    if ($ch) {
+        q('UPDATE users SET role = ?, name = ? WHERE id = ?', [$role, $name, $u['id']]);
+        audit_log('user', 'update', $name, $name, 'Hub に合わせた：' . implode('／', $ch));
+        $u['role'] = $role;
+        $u['name'] = $name;
+    }
+    return $u;
+}
+
+/** Hub に聞き直す間隔（秒）。設定 portal_recheck_seconds で変えられる（試験用） */
+function sso_recheck_seconds(): int
+{
+    $v = $GLOBALS['SSO_CFG']['portal_recheck_seconds'] ?? cfg('portal_recheck_seconds', 300);
+    return is_int($v) && $v >= 0 ? $v : 300;
+}
+
+/**
+ * Hub から入った人が、Hub で止められた・外されたか（2026-12-02。Hub の docs/DESIGN.md の 11。請求書・勤務表ツクールの sso_hub_revoked と同じ）。
+ * current_user から呼ぶ。前に聞いてから5分経っていたら、Hub の sso_check.php に、ログインのときのチケットを送って聞く。
+ * true を返したら、呼んだ側がログインを終える。Hub が答えないときは false（今までどおり使える。Hub が止まっても仕事を止めない）。
+ * ふつうのログインの人・この版より前に Hub から入ったまま（チケットを覚えていない）の人は聞かない。
+ */
+function sso_hub_revoked(): bool
+{
+    $t = $_SESSION['hub_t'] ?? null;
+    if (!is_string($t) || $t === '' || !sso_on()) {
+        return false;
+    }
+    if (time() - (int)($_SESSION['hub_chk'] ?? 0) < sso_recheck_seconds()) {
+        return false;
+    }
+    $_SESSION['hub_chk'] = time(); // 先に書く（同時に来た要求が、続けて聞かないように）
+    return sso_hub_allowed($t) === false;
+}
+
+/**
+ * Hub の sso_check.php に聞く。@return ?bool true = 使える、false = 使えない、null = 分からない（Hub が答えない・形が違う）
+ * （請求書の sso_hub_allowed と同じ聞き方。直すときは、Hub の決まりと一緒に）
+ */
+function sso_hub_allowed(string $ticket): ?bool
+{
+    $url = sso_cfg('portal_url') . 'sso_check.php';
+    $body = http_build_query(['ticket' => $ticket]);
+    $out = false;
+    $code = 0;
+    if (function_exists('curl_init')) {
+        $ch = curl_init($url);
+        curl_setopt_array($ch, [CURLOPT_POST => true, CURLOPT_POSTFIELDS => $body, CURLOPT_RETURNTRANSFER => true, CURLOPT_FOLLOWLOCATION => false,
+            CURLOPT_CONNECTTIMEOUT => 3, CURLOPT_TIMEOUT => 5, CURLOPT_PROTOCOLS => CURLPROTO_HTTPS | (sso_allow_http() ? CURLPROTO_HTTP : 0)]);
+        $out = curl_exec($ch);
+        $code = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+    } else {
+        $ctx = stream_context_create(['http' => ['method' => 'POST', 'header' => "Content-Type: application/x-www-form-urlencoded\r\n",
+            'content' => $body, 'timeout' => 5, 'ignore_errors' => true, 'follow_location' => 0]]);
+        $out = @file_get_contents($url, false, $ctx);
+        $code = preg_match('~^HTTP/\S+ (\d{3})~', (string)($http_response_header[0] ?? ''), $m) ? (int)$m[1] : 0;
+    }
+    $j = is_string($out) && $code === 200 ? json_decode($out, true) : null;
+    if (!is_array($j) || ($j['ok'] ?? null) !== true || !is_bool($j['allowed'] ?? null)) {
+        error_log('[schedule] hub check: no answer (' . $code . ')');
+        return null;
+    }
+    return $j['allowed'];
 }
