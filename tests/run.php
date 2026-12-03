@@ -2435,6 +2435,11 @@ proc_terminate($hubSrv);
 unset($GLOBALS['SSO_CFG']['portal_recheck_seconds'], $GLOBALS['SSO_CFG']['portal_allow_http']);
 $GLOBALS['SSO_CFG']['portal_url'] = 'https://portal.skym.ink/public/';
 
+// 受け取り口（public/sso.php）と同じファイルだけを読んだとき、一本化で使う関数がそろっているか（v1.125.0 で audit.php が無く、Hub から入れなかった）
+$need = ['audit_log', 'create_user', 'login_start', 'sso_user_for', 'sso_receive', 'sso_hub_revoked'];
+exec(escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg('putenv("SCHEDULE_CONFIG=' . $tmp . '/config.php"); require "' . __DIR__ . '/../public/app_path.php"; require SCHEDULE_APP_DIR . "/src/bootstrap.php"; require SCHEDULE_APP_DIR . "/src/auth.php"; require SCHEDULE_APP_DIR . "/src/sso.php"; foreach (' . var_export($need, true) . ' as $f) { echo function_exists($f) ? "" : $f . " "; }') . ' 2>&1', $missOut, $missRc);
+check('Hub: 受け取り口と同じ読み込みで、一本化に要る関数がそろう（足りないもの）', [trim(implode("\n", $missOut)), $missRc], ['', 0]);
+
 // ---- Hub の段階6: Hub から一度でも入った人は、ふつうのログインを使えない（管理者は使える） ----
 logout();
 $linked = function (int $id) { return (string)(row('SELECT portal_linked_at FROM users WHERE id = ?', [$id])['portal_linked_at'] ?? ''); };
