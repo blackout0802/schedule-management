@@ -3096,7 +3096,7 @@
     var plain = linesToPlain(lines);
     if (!plain.trim()) { toast('日報が空です'); return; }
     var html = plainOnly ? null : linesToClipHtml(lines);
-    var okMsg = plainOnly ? 'テキストでコピーしました（取り消し線は線の文字で表します）' : 'コピーしました。日報に貼り付けてください（取り消し線も残ります）';
+    var okMsg = plainOnly ? 'テキストでコピーしました（取り消し線は線の文字で表します）' : 'コピーしました。Slack などに貼り付けてください（取り消し線も残ります）';
     writeClipboard(html, plain).then(function () { toast(okMsg); }).catch(function () {
       if (fallbackCopy(html, plain)) toast(okMsg); else toast('コピーできませんでした。日報を選択して Ctrl + C を押してください。');
     });
@@ -3161,7 +3161,7 @@
     box.appendChild(el('h2', { text: 'メモ（日報用）' }));
     box.appendChild(el('div', { class: 'memo-bar' },
       tool(el('s', { text: '取り消し線' }), '選んだ文字に取り消し線（何も選ばなければ、その行全体）。Ctrl + Shift + X', toggleStrike),
-      tool('テキストでコピー', '文字だけでコピー（取り消し線は線の文字で表す）', function () { copyMemo(true); }, 'primary'), // 「日報にコピー」（書式つき）は、貼る先で効かないので外した（v1.124.0）
+      tool('テキストでコピー', 'コピーして、Slack などに貼り付ける（取り消し線も残ります）', function () { copyMemo(false); }, 'primary'), // 書式つき(HTML) + 文字だけ の両方を入れる。文字だけでは Slack で線の結合文字が □ に化けた（v1.125.2）
       MEMO_MORE ? tool('カレンダーに入れる', '日報の当日・次回出勤日の項目のうち、カレンダーに無い行を、その日の業務の予定として入れる（取り消し線の行は、完了として）', memoToCalendar) : null));
     box.appendChild(el('div', { class: 'memo-bar' },
       tool('雛形に戻す', '日報を、雛形（標準は、お疲れ様です〜よろしくお願いいたします。「雛形の設定」で、自分の文面にできる）に置き換える', function () {
