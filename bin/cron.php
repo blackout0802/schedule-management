@@ -33,7 +33,6 @@ $mode = $isCli ? ($argv[1] ?? 'nightly') : (string)($_GET['mode'] ?? 'nightly');
 ensure_schema();
 $cal = BizCalendar::fromDb();
 $today = date('Y-m-d');
-$tomorrow = date('Y-m-d', strtotime('+1 day'));
 
 try {
     switch ($mode) {
@@ -76,11 +75,12 @@ try {
             echo '本日の休み: ' . notify_offs_for_day($today, '本日') . " 件\n";
             break;
         case 'evening':
-            if (!$cal->isBusinessDay($tomorrow)) {
-                echo "明日は営業日ではないため通知しません\n";
+            $target = evening_target($cal, $today); // 次の営業日（連休の前は前倒し）。今日が休みの日なら送らない
+            if ($target === null) {
+                echo "今日は営業日ではないため通知しません\n";
                 break;
             }
-            echo '明日の休み: ' . notify_offs_for_day($tomorrow, '明日') . " 件\n";
+            echo md_ja($target) . 'の休み: ' . notify_offs_for_day($target, '明日', $sent, $today) . " 件\n";
             break;
         default:
             fwrite(STDERR, "mode は nightly / notify / backup / morning / evening のいずれかです\n");

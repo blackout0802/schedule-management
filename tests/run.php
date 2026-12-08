@@ -814,6 +814,26 @@ check('Slack時間: 夕方の通知は、翌営業日の休みを送る', array_
 $sat = strtotime('2031-03-15 09:10:00'); // 土曜日
 $mk($a, ['kind' => 'off', 'title' => '', 'tag' => '有給', 'start' => '2031-03-15', 'end' => '2031-03-15']); $nr();
 check('Slack時間: 土日・休業日は送らない', count(notify_due($sat)), 0);
+// 連休（v1.126.0）: 夕方の通知は、営業日にだけ、次の営業日の分を送る（金曜・連休の前の日は、連休明けの分を前倒し）。休みの日には送らない
+$cal = BizCalendar::fromDb();
+check('連休: 夕方に知らせる日は、次の営業日（水→木・金→月）。土日には送らない', [evening_target($cal, '2031-03-12'), evening_target($cal, '2031-03-14'), evening_target($cal, '2031-03-15'), evening_target($cal, '2031-03-16')], ['2031-03-13', '2031-03-17', null, null]);
+q("INSERT INTO company_holidays (hdate, name) VALUES ('2031-03-17', '連休テスト')");
+check('連休: 会社の休業日も飛ばす（月曜が休業日なら、金曜に火曜の分）', [evening_target(BizCalendar::fromDb(), '2031-03-14'), evening_target(BizCalendar::fromDb(), '2031-03-17')], ['2031-03-18', null]);
+q("DELETE FROM company_holidays WHERE hdate = '2031-03-17'");
+$nr(); $fri = notify_due(strtotime('2031-03-14 17:05:00'));
+check('連休: 金曜の夕方に、月曜（連休明け）の分を送る', array_values(array_filter($fri, function ($x) { return strpos($x, '休み') !== false; })), ['連休明け（3/17（月））は休みなしと通知しました']);
+check('連休: 同じ月曜の分を、日曜の夕方にもう一度は送らない（土日の夕方は送らない）', [count(notify_due(strtotime('2031-03-15 17:05:00'))), count(notify_due(strtotime('2031-03-16 17:05:00')))], [0, 0]);
+$dt = slack_cfg_defaults();
+check('連休: 連休の前は、見出しの「明日」が「連休明け」になる。前の日（日曜）から見れば「明日」', [slack_day_text('evening', '2031-03-17', ['• X'], $dt, '2031-03-14'), slack_day_text('evening', '2031-03-17', ['• X'], $dt, '2031-03-16'), slack_day_text('evening', '2031-03-13', ['• X'], $dt, '2031-03-12')], ["【連休明けのお休み】3/17（月）\n• X\n" . slack_link_text(), "【明日のお休み】3/17（月）\n• X\n" . slack_link_text(), "【明日のお休み】3/13（木）\n• X\n" . slack_link_text()]);
+$od = function (array $ds) { return array_fill_keys($ds, true); };
+check('連休: 1人の休みが土日をはさんで3日以上続くときは「〜まで休み・残りN日」（金・月の休み＝4日）。最後の日には付けない', [off_streak_text($od(['2031-03-14', '2031-03-17']), '2031-03-14', $cal), off_streak_text($od(['2031-03-14', '2031-03-17']), '2031-03-17', $cal)], ['（〜3/17（月）まで休み・残り4日）', '']);
+check('連休: 水〜金の3日なら付く。木・金の2日・金だけ（土日は会社の休み）・あいだに出勤日があるときは付かない', [off_streak_text($od(['2031-03-12', '2031-03-13', '2031-03-14']), '2031-03-12', $cal), off_streak_text($od(['2031-03-13', '2031-03-14']), '2031-03-13', $cal), off_streak_text($od(['2031-03-14']), '2031-03-14', $cal), off_streak_text($od(['2031-03-13', '2031-03-17']), '2031-03-13', $cal)], ['（〜3/14（金）まで休み・残り3日）', '', '', '']);
+q("DELETE FROM events WHERE kind = 'off' AND owner_id = ? AND start_date BETWEEN '2031-03-10' AND '2031-03-20'", [$a['id']]);
+$mk($a, ['kind' => 'off', 'title' => '', 'tag' => '有給', 'start' => '2031-03-13', 'end' => '2031-03-14']);
+$mk($a, ['kind' => 'off', 'title' => '', 'tag' => '有給', 'start' => '2031-03-17', 'end' => '2031-03-17']);
+check('連休: 通知の行にも付く（木・金と月の休み → 木の分に「〜3/17（月）まで・残り5日」、月の分には付かない）', [off_day_lines('2031-03-13'), off_day_lines('2031-03-17')], [['• ' . $a['name'] . '（〜3/17（月）まで休み・残り5日）'], ['• ' . $a['name']]]);
+q("DELETE FROM events WHERE kind = 'off' AND owner_id = ? AND start_date BETWEEN '2031-03-10' AND '2031-03-20'", [$a['id']]);
+$nr();
 // 時刻を指定したテスト送信（cron が、決まった時刻に送れるかの確認）
 // 予約には送り先が要る。送る確認のときは送り先を外して、外へ通信しない（送信は「送れなかった」になるが、時刻の扱いは同じ）
 $wasOn = slack_enabled();
