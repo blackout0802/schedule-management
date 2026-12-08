@@ -569,54 +569,143 @@ function slack_link_text(): string
     return $u !== '' ? "<{$u}|スケジュールを開く>" : '';
 }
 
-function off_line(array $e, string $who, ?array $cfg = null): string
+function off_line(array $e, string $who, ?array $cfg = null, string $suffix = ''): string
 {
     $range = $e['start_date'] === $e['end_date']
         ? md_ja($e['start_date'])
         : md_ja($e['start_date']) . '〜' . md_ja($e['end_date']);
-    return strtr(($cfg ?? slack_cfg())['line'], ['{名前}' => $who, '{分類}' => $e['tag'] !== '' ? $e['tag'] : '休み', '{期間}' => $range]);
+    return strtr(($cfg ?? slack_cfg())['line'], ['{名前}' => $who, '{分類}' => $e['tag'] !== '' ? $e['tag'] : '休み', '{期間}' => $range]) . $suffix;
 }
 
-/** 朝・夕方の通知の本文（$kind: 'morning' | 'evening'） */
-function slack_day_text(string $kind, string $date, array $lines, ?array $cfg = null): string
+// ---- 連休（v1.126.0。2026-12-08 ユーザーの選択）----
+//   夕方の通知は、今日が営業日のときだけ、次の営業日の休みを送る（金曜の夕方に月曜の分を前倒しで送る。
+//   土日祝・年末年始など、会社みんなの休みの日には送らない）。
+//   1人の休みが、土日祝をはさんで3日以上続くときは、その人の行に「（〜12/9（水）まで休み・残り3日）」を足す
+//   （週をまたぐと、続けて休んでいることを忘れやすいため）。
+const OFF_STREAK_MIN = 3; // この日数（土日祝を含む暦の日数）以上続くときに、「〜まで休み」を足す
+
+/** 夕方の通知で知らせる日。今日が営業日なら次の営業日、そうでなければ null（送らない） */
+function evening_target(BizCalendar $cal, string $today): ?string
+{
+    if (!$cal->isBusinessDay($today)) {
+        return null;
+    }
+    return $cal->shiftForward(date('Y-m-d', strtotime($today . ' +1 day')));
+}
+
+/**
+ * $date を含む、1人の続けての休み [始め, 終わり]。$off は休みの日（Y-m-d => true）。
+ * 休みの日どうしのあいだが土日祝・会社の休業日だけなら、つながっているとみる。前後の土日祝だけの日は含めない。
+ */
+function off_streak(array $off, string $date, BizCalendar $cal): array
+{
+    $walk = function (int $step) use ($off, $date, $cal): string {
+        $edge = $date;
+        $d = $date;
+        for ($i = 0; $i < 62; $i++) {
+            $d = date('Y-m-d', strtotime($d . ($step > 0 ? ' +1 day' : ' -1 day')));
+            if (isset($off[$d])) {
+                $edge = $d;
+            } elseif ($cal->isBusinessDay($d)) {
+                break;
+            }
+        }
+        return $edge;
+    };
+    return [$walk(-1), $walk(1)];
+}
+
+/** 「（〜12/9（水）まで休み・残り3日）」。続けての休みが短いとき・その日で終わるときは空 */
+function off_streak_text(array $off, string $date, BizCalendar $cal): string
+{
+    [$s, $e] = off_streak($off, $date, $cal);
+    $days = function (string $a, string $b): int { return (int)round((strtotime($b . ' 12:00') - strtotime($a . ' 12:00')) / 86400) + 1; };
+    if ($e <= $date || $days($s, $e) < OFF_STREAK_MIN) {
+        return '';
+    }
+    return '（〜' . md_ja($e) . 'まで休み・残り' . $days($date, $e) . '日）';
+}
+
+/** 人ごとの休みの日（owner_id => [Y-m-d => true]）。$date の前後2か月 */
+function off_days_by_owner(array $ownerIds, string $date): array
+{
+    $ownerIds = array_values(array_unique(array_map('intval', $ownerIds)));
+    if (!$ownerIds) {
+        return [];
+    }
+    $from = date('Y-m-d', strtotime($date . ' -62 day'));
+    $to = date('Y-m-d', strtotime($date . ' +62 day'));
+    $ph = implode(',', array_fill(0, count($ownerIds), '?'));
+    $map = [];
+    foreach (rows("SELECT owner_id, start_date, end_date FROM events WHERE kind = 'off' AND owner_id IN ($ph) AND start_date <= ? AND end_date >= ?", array_merge($ownerIds, [$to, $from])) as $r) {
+        $d = max($r['start_date'], $from);
+        $end = min($r['end_date'], $to);
+        for ($i = 0; $d <= $end && $i < 200; $i++) {
+            $map[(int)$r['owner_id']][$d] = true;
+            $d = date('Y-m-d', strtotime($d . ' +1 day'));
+        }
+    }
+    return $map;
+}
+
+/** 朝・夕方の通知の本文（$kind: 'morning' | 'evening'）。夕方で、知らせる日が明日でない（連休の前）ときは、見出しの「明日」を「連休明け」にする */
+function slack_day_text(string $kind, string $date, array $lines, ?array $cfg = null, ?string $today = null): string
 {
     $cfg = $cfg ?? slack_cfg();
     $list = $lines ? implode("\n", $lines) : $cfg['empty']['text']; // 休みの人がいないときは、「休みなし」など
-    return slack_render($cfg[$kind]['tpl'], ['{日付}' => md_ja($date), '{休み一覧}' => $list, '{人数}' => (string)count($lines), '{リンク}' => slack_link_text()]);
+    $tpl = $cfg[$kind]['tpl'];
+    if ($kind === 'evening' && $today !== null && $date !== date('Y-m-d', strtotime($today . ' +1 day'))) {
+        $tpl = str_replace('明日', '連休明け', $tpl);
+    }
+    return slack_render($tpl, ['{日付}' => md_ja($date), '{休み一覧}' => $list, '{人数}' => (string)count($lines), '{リンク}' => slack_link_text()]);
 }
 
-/** その日の休みをまとめて通知（$label は「本日」「明日」） */
-function notify_offs_for_day(string $date, string $label, ?bool &$sent = null): int
+/** その日の休みの人の行（通知の {休み一覧} の1行ずつ）。続けて3日以上休む人には「（〜まで休み・残りN日）」を足す */
+function off_day_lines(string $date): array
+{
+    $offs = rows("SELECT e.*, u.name AS owner_name FROM events e JOIN users u ON u.id = e.owner_id
+                  WHERE e.kind = 'off' AND e.start_date <= ? AND e.end_date >= ? AND u.active = 1 ORDER BY u.name", [$date, $date]);
+    $cal = BizCalendar::fromDb();
+    $days = off_days_by_owner(array_column($offs, 'owner_id'), $date);
+    $lines = [];
+    $done = [];
+    foreach ($offs as $e) {
+        $o = (int)$e['owner_id'];
+        $suffix = isset($done[$o]) ? '' : off_streak_text($days[$o] ?? [], $date, $cal); // 同じ人の2件目には付けない
+        $done[$o] = true;
+        $lines[] = off_line($e, $e['owner_name'], null, $suffix);
+    }
+    return $lines;
+}
+
+/** その日の休みをまとめて通知（$label は「本日」「明日」。$today は夕方の通知を送る日。連休の前は、$date が明日ではない） */
+function notify_offs_for_day(string $date, string $label, ?bool &$sent = null, ?string $today = null): int
 {
     $sent = false;
     $kind = $label === '本日' ? 'morning' : 'evening';
     if (!slack_cfg()[$kind]['on']) {
         return 0; // 画面でこの通知を止めている
     }
-    $offs = rows("SELECT e.*, u.name AS owner_name FROM events e JOIN users u ON u.id = e.owner_id
-                  WHERE e.kind = 'off' AND e.start_date <= ? AND e.end_date >= ? AND u.active = 1 ORDER BY u.name", [$date, $date]);
-    if (!$offs && !slack_cfg()['empty']['on']) {
+    $lines = off_day_lines($date);
+    if (!$lines && !slack_cfg()['empty']['on']) {
         return 0; // 休みの人がいない日は、送らない設定
     }
     $ref = ($kind === 'morning' ? 'today:' : 'tomorrow:') . $date;
     if (!notify_once($ref)) {
         return 0;
     }
-    $lines = [];
-    foreach ($offs as $e) {
-        $lines[] = off_line($e, $e['owner_name']);
-    }
     $sent = true;
-    $ok = slack_post(slack_day_text($kind, $date, $lines));
+    $ok = slack_post(slack_day_text($kind, $date, $lines, null, $kind === 'evening' ? ($today ?? date('Y-m-d', strtotime($date . ' -1 day'))) : null));
     if (!$ok && slack_enabled()) {
         q('DELETE FROM notification_log WHERE ref = ?', [$ref]); // 送れなかったので次回やり直せるようにする
     }
-    return count($offs);
+    return count($lines);
 }
 
 /**
  * 時刻を過ぎた朝・夕方の通知を送る。cron から10分おきに呼ぶ（bin/cron.php notify。次の cron までに送る予定があれば、その時刻まで待って送る: notify_wait）。
- * 設定した時刻から3時間以内で、まだ送っていなければ送る（同じ日に二重には送らない。土日祝・会社の休業日は送らない）
+ * 設定した時刻から3時間以内で、まだ送っていなければ送る（同じ日に二重には送らない。土日祝・会社の休業日は送らない。
+ * 夕方は次の営業日の分。連休の前の日は、連休明けの分を前倒しで送る）
  * @return string[] 実行結果のメッセージ
  */
 function notify_due(?int $now = null): array
@@ -633,13 +722,15 @@ function notify_due(?int $now = null): array
         if ($now < $due || $now >= $due + 3 * 3600) {
             continue; // まだ時刻前、または3時間以上過ぎた
         }
-        $date = date('Y-m-d', strtotime("+{$plus} day", $now));
-        if (!$cal->isBusinessDay($date)) {
+        $today = date('Y-m-d', $now);
+        $date = $kind === 'evening' ? evening_target($cal, $today) : $today; // 夕方は次の営業日（連休の前は前倒し）。休みの日は送らない
+        if ($date === null || !$cal->isBusinessDay($date)) {
             continue;
         }
-        $n = notify_offs_for_day($date, $label, $sent);
+        $n = notify_offs_for_day($date, $label, $sent, $today);
         if ($sent) {
-            $msg[] = $n > 0 ? "{$label}の休み: {$n} 件を通知しました" : "{$label}は休みなしと通知しました";
+            $lb = $kind === 'evening' && $date !== date('Y-m-d', strtotime($today . ' +1 day')) ? '連休明け（' . md_ja($date) . '）' : $label;
+            $msg[] = $n > 0 ? "{$lb}の休み: {$n} 件を通知しました" : "{$lb}は休みなしと通知しました";
         }
     }
     return array_merge($msg, rooms_notify_due($now), slack_test_due($now), inspect_issue_due($now), inspect_notify_due($now)); // 会議室の予約（前日の夕方・当日の朝）／時刻を指定したテスト送信／年間点検の起票とアラート
@@ -798,7 +889,8 @@ function slack_test_message(string $kind, array $user): string
         return "【{$name}】Slack通知のテストです。この通知が見えていれば、設定は正しくできています。（{$user['name']} さんが送信・" . date('Y/m/d H:i') . '）';
     }
     $kind = $kind === 'evening' ? 'evening' : 'morning';
-    $date = date('Y-m-d', strtotime($kind === 'evening' ? '+1 day' : 'today'));
+    $today = date('Y-m-d');
+    $date = $kind === 'evening' ? BizCalendar::fromDb()->shiftForward(date('Y-m-d', strtotime('+1 day'))) : $today; // 夕方は次の営業日（連休の前は連休明け）
     $head = "※これはテスト送信です（{$user['name']} さんが、通知の見本を送りました）\n";
-    return $head . slack_day_text($kind, $date, [off_line(['start_date' => $date, 'end_date' => $date, 'tag' => '有給'], $user['name'])]);
+    return $head . slack_day_text($kind, $date, [off_line(['start_date' => $date, 'end_date' => $date, 'tag' => '有給'], $user['name'])], null, $kind === 'evening' ? $today : null);
 }

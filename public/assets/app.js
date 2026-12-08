@@ -3992,9 +3992,10 @@
       body.appendChild(section('朝の通知（その日の休み）', F.morOn,
         [el('div', { class: 'slack-time' }, el('label', null, '送る時刻', F.morTime), el('span', { class: 'hint', text: '土日祝・会社の休業日は送りません（休みの人がいない営業日は「休みなし」と送ります）' })), chips(ph.day)], F.morning, 'morning'));
       body.appendChild(section('夕方の通知（次の営業日の休み）', F.eveOn,
-        [el('div', { class: 'slack-time' }, el('label', null, '送る時刻', F.eveTime), el('span', { class: 'hint', text: '翌日が営業日のときに送ります（休みの人がいなければ「休みなし」と送ります）' })), chips(ph.day)], F.evening, 'evening'));
+        [el('div', { class: 'slack-time' }, el('label', null, '送る時刻', F.eveTime), el('span', { class: 'hint', text: '営業日の夕方に、次の営業日の休みを送ります。金曜や連休の前の日は、連休明けの分を前倒しで送り、見出しの「明日」は「連休明け」になります（土日祝・会社の休業日には送りません。休みの人がいなければ「休みなし」と送ります）' })), chips(ph.day)], F.evening, 'evening'));
       body.appendChild(el('section', { class: 'slack-sec' }, el('h3', { text: '1人分の表示と、休みの人がいない日' }),
         el('label', null, '休みの一覧に出る、1人分の書き方（{名前} は必須。初期値は名前だけ）', F.line), chips(ph.line),
+        el('div', { class: 'hint', text: '1人の休みが、土日祝をはさんで3日以上続くときは、行の最後に「（〜12/9（水）まで休み・残り3日）」が付きます。' }),
         el('h3', { text: '休みの人がいない日' }),
         el('label', { class: 'work' }, F.emptyOn, ' 営業日で、休みの人がいない日にも、通知する'),
         el('label', null, '{休み一覧} の代わりに出す文言', F.emptyText), el('div', { class: 'hint', text: '朝の通知の見え方（見本）' }), PV.none));
