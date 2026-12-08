@@ -648,14 +648,14 @@ function off_days_by_owner(array $ownerIds, string $date): array
     return $map;
 }
 
-/** 朝・夕方の通知の本文（$kind: 'morning' | 'evening'）。夕方で、知らせる日が明日でない（連休の前）ときは、見出しの「明日」を「連休明け」にする */
+/** 朝・夕方の通知の本文（$kind: 'morning' | 'evening'）。夕方で、知らせる日が明日でない（連休の前）ときは、見出しの「明日」を、その日の曜日（「月曜」など）にする */
 function slack_day_text(string $kind, string $date, array $lines, ?array $cfg = null, ?string $today = null): string
 {
     $cfg = $cfg ?? slack_cfg();
     $list = $lines ? implode("\n", $lines) : $cfg['empty']['text']; // 休みの人がいないときは、「休みなし」など
     $tpl = $cfg[$kind]['tpl'];
     if ($kind === 'evening' && $today !== null && $date !== date('Y-m-d', strtotime($today . ' +1 day'))) {
-        $tpl = str_replace('明日', '連休明け', $tpl);
+        $tpl = str_replace('明日', dow_ja($date) . '曜', $tpl); // 【明日のお休み】→【月曜のお休み】（2026-12-08 ユーザーの選択）
     }
     return slack_render($tpl, ['{日付}' => md_ja($date), '{休み一覧}' => $list, '{人数}' => (string)count($lines), '{リンク}' => slack_link_text()]);
 }
@@ -729,7 +729,7 @@ function notify_due(?int $now = null): array
         }
         $n = notify_offs_for_day($date, $label, $sent, $today);
         if ($sent) {
-            $lb = $kind === 'evening' && $date !== date('Y-m-d', strtotime($today . ' +1 day')) ? '連休明け（' . md_ja($date) . '）' : $label;
+            $lb = $kind === 'evening' && $date !== date('Y-m-d', strtotime($today . ' +1 day')) ? md_ja($date) : $label;
             $msg[] = $n > 0 ? "{$lb}の休み: {$n} 件を通知しました" : "{$lb}は休みなしと通知しました";
         }
     }
