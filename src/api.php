@@ -36,7 +36,8 @@ function series_for_client(array $s, array $user, BizCalendar $cal): array
         'p_nth' => $s['p_nth'] === null ? null : (int)$s['p_nth'], 'p_weekday' => $s['p_weekday'] === null ? null : (int)$s['p_weekday'],
         'p_count' => $s['p_count'] === null ? null : (int)$s['p_count'], 'p_interval' => (int)($s['p_interval'] ?? 1), 'p_anchor' => ($s['p_anchor'] ?? null) ?: null,
         'shift' => $s['shift'], 'bizonly' => (int)$s['bizonly'], 'start_time' => $s['start_time'], 'end_time' => $s['end_time'], 'todo_auto' => (int)($s['todo_auto'] ?? 0) === 1,
-        'owner_name' => $s['owner_name'] ?? '', 'label' => rule_label($s),
+        'owner_id' => (int)$s['owner_id'], 'owner_name' => $s['owner_name'] ?? '', 'label' => rule_label($s),
+        'participants' => rooms_participants_named(event_participant_ids($s)), // 一緒にやる社員（[{id, name}]）
         'editable' => (int)$s['owner_id'] === (int)$user['id'] || is_admin($user),
         'next' => array_slice(array_values(array_filter(series_preview($s, 3, $cal), function ($p) {
             return $p['start'] !== null && $p['end'] >= date('Y-m-d');
@@ -44,7 +45,24 @@ function series_for_client(array $s, array $user, BizCalendar $cal): array
     ];
 }
 
-function validate_series_input(array $in): array
+/** ルールの変更の履歴に残す文（名前・一緒にやる人の変更は中身を書き、ほかは「ルールを変更」） */
+function series_audit_detail(array $cur, array $s, string $parts): string
+{
+    $d = [];
+    if ($cur['title'] !== $s['title']) {
+        $d[] = '名前「' . $cur['title'] . '」→「' . $s['title'] . '」';
+    }
+    if ((string)($cur['participants'] ?? '') !== $parts) {
+        $names = function (string $p) {
+            return implode('・', array_column(rooms_participants_named(event_participant_ids(['participants' => $p])), 'name')) ?: '（なし）';
+        };
+        $d[] = '一緒にやる人 ' . $names((string)($cur['participants'] ?? '')) . ' → ' . $names($parts);
+    }
+    return $d ? implode('／', $d) : 'ルールを変更';
+}
+
+/** @param int $ownerId ルールの持ち主（一緒にやる人からは除く） */
+function validate_series_input(array $in, int $ownerId = 0): array
 {
     $type = (string)($in['rule_type'] ?? '');
     if (!in_array($type, RULE_TYPES, true)) {
@@ -63,10 +81,18 @@ function validate_series_input(array $in): array
     if (!valid_time($st) || !valid_time($et)) {
         return [null, '時刻は 09:30 の形式で入力してください。'];
     }
+    $parts = null; // 一緒にやる社員。送られてこなければ、いまのまま（null）
+    if (array_key_exists('participants', $in)) {
+        [$pids, $perr] = rooms_participants_parse($in['participants'], $ownerId);
+        if ($perr !== null) {
+            return [null, str_replace('参加者', '一緒にやる人', $perr)];
+        }
+        $parts = implode(',', $pids);
+    }
     $s = [
         'rule_type' => $type, 'title' => $title, 'tag' => $tag, 'start_time' => $st, 'end_time' => $et,
         'p_day' => null, 'p_day2' => null, 'p_nth' => null, 'p_weekday' => null, 'p_count' => null,
-        'shift' => 'none', 'bizonly' => 0, 'todo_auto' => !empty($in['todo_auto']) ? 1 : 0, 'p_interval' => 1, 'p_anchor' => null,
+        'shift' => 'none', 'bizonly' => 0, 'todo_auto' => !empty($in['todo_auto']) ? 1 : 0, 'p_interval' => 1, 'p_anchor' => null, 'participants' => $parts,
     ];
     $int = function ($k, $min, $max) use ($in) {
         $v = $in[$k] ?? null;
@@ -736,40 +762,41 @@ function handle_api(): void
             }, $list)]);
 
         case 'series_preview':
-            [$s, $err] = validate_series_input($in);
+            [$s, $err] = validate_series_input($in, (int)$user['id']);
             if ($err) {
                 api_fail($err);
             }
             api_out(['preview' => series_preview($s, 7, $cal), 'label' => rule_label($s)]);
 
         case 'series_save':
-            [$s, $err] = validate_series_input($in);
+            $cur = !empty($in['id']) ? row('SELECT * FROM series WHERE id = ?', [(int)$in['id']]) : null;
+            [$s, $err] = validate_series_input($in, $cur ? (int)$cur['owner_id'] : (int)$user['id']);
             if ($err) {
                 api_fail($err);
             }
+            $parts = $s['participants'] ?? ($cur ? (string)($cur['participants'] ?? '') : '');
             if (!empty($in['id'])) {
-                $cur = row('SELECT * FROM series WHERE id = ?', [(int)$in['id']]);
                 if (!$cur) {
                     api_fail('ルールが見つかりません。', 404);
                 }
                 if ((int)$cur['owner_id'] !== (int)$user['id'] && !is_admin($user)) {
                     api_fail('このルールは編集できません。', 403);
                 }
-                q('UPDATE series SET title=?, tag=?, rule_type=?, p_day=?, p_day2=?, p_nth=?, p_weekday=?, p_count=?, shift=?, bizonly=?, start_time=?, end_time=?, todo_auto=?, p_interval=?, p_anchor=? WHERE id=?', [
+                q('UPDATE series SET title=?, tag=?, rule_type=?, p_day=?, p_day2=?, p_nth=?, p_weekday=?, p_count=?, shift=?, bizonly=?, start_time=?, end_time=?, todo_auto=?, p_interval=?, p_anchor=?, participants=? WHERE id=?', [
                     $s['title'], $s['tag'], $s['rule_type'], $s['p_day'], $s['p_day2'], $s['p_nth'], $s['p_weekday'], $s['p_count'], $s['shift'], $s['bizonly'],
-                    $s['start_time'], $s['end_time'], $s['todo_auto'], $s['p_interval'], $s['p_anchor'], $cur['id'],
+                    $s['start_time'], $s['end_time'], $s['todo_auto'], $s['p_interval'], $s['p_anchor'], $parts, $cur['id'],
                 ]);
                 $sid = (int)$cur['id'];
             } else {
-                q('INSERT INTO series (owner_id,title,tag,rule_type,p_day,p_day2,p_nth,p_weekday,p_count,shift,bizonly,start_time,end_time,todo_auto,p_interval,p_anchor,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)', [
+                q('INSERT INTO series (owner_id,title,tag,rule_type,p_day,p_day2,p_nth,p_weekday,p_count,shift,bizonly,start_time,end_time,todo_auto,p_interval,p_anchor,participants,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)', [
                     $user['id'], $s['title'], $s['tag'], $s['rule_type'], $s['p_day'], $s['p_day2'], $s['p_nth'], $s['p_weekday'], $s['p_count'], $s['shift'], $s['bizonly'],
-                    $s['start_time'], $s['end_time'], $s['todo_auto'], $s['p_interval'], $s['p_anchor'], now_str(),
+                    $s['start_time'], $s['end_time'], $s['todo_auto'], $s['p_interval'], $s['p_anchor'], $parts, now_str(),
                 ]);
                 $sid = (int)db()->lastInsertId();
             }
             $n = materialize_series($sid, $cal);
             $so = row('SELECT name FROM users WHERE id = ?', [empty($cur) ? $user['id'] : $cur['owner_id']]);
-            audit_log('series', empty($in['id']) ? 'add' : 'update', $s['title'], $so ? $so['name'] : '', empty($cur) ? '' : ($cur['title'] !== $s['title'] ? '名前「' . $cur['title'] . '」→「' . $s['title'] . '」' : 'ルールを変更'));
+            audit_log('series', empty($in['id']) ? 'add' : 'update', $s['title'], $so ? $so['name'] : '', $cur ? series_audit_detail($cur, $s, $parts) : '');
             api_out(['ok' => true, 'id' => $sid, 'created_or_updated' => $n]);
 
         case 'series_delete':

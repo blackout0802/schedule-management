@@ -1740,6 +1740,13 @@
 
 
   /* ---------- 予定の追加・編集 ---------- */
+  /* 「一緒にやる人」のチェック（予定の入力・繰り返し業務のルールで共通）。持ち主は出さない。選んだ人は on（番号 → true）に入る */
+  function partsPicker(ownerId, on) {
+    return el('div', { class: 'ev-parts' }, el('span', { class: 'ev-parts-h', text: '一緒にやる人' }),
+      S.me.users.filter(function (u) { return u.id !== ownerId; }).map(function (u) {
+        return el('label', { class: 'check' }, el('input', { type: 'checkbox', name: 'participant', value: String(u.id), checked: !!on[u.id], style: 'width:auto', onchange: function () { on[u.id] = this.checked; } }), ' ' + u.name);
+      }));
+  }
   function openEventDialog(ev, dateStr) {
     if (SHARE || (ev && !ev.editable)) return openEventView(ev);
     var isNew = !ev;
@@ -1769,12 +1776,9 @@
     note.value = ev ? ev.note : '';
     var impCb = el('input', { type: 'checkbox', name: 'important', checked: !!(ev && ev.important), style: 'width:auto' });
     // 一緒にやる人（業務の予定を、社員どうしで共有する。例: 棚卸し）。選んだ人の「自分」の表示・日報にも出る
-    var evOwner = ev ? ev.owner_id : S.me.user.id, partOn = {};
+    var partOn = {};
     (ev && ev.participants || []).forEach(function (u) { partOn[u.id] = true; });
-    var partLabel = el('div', { class: 'ev-parts' }, el('span', { class: 'ev-parts-h', text: '一緒にやる人' }),
-      S.me.users.filter(function (u) { return u.id !== evOwner; }).map(function (u) {
-        return el('label', { class: 'check' }, el('input', { type: 'checkbox', name: 'participant', value: String(u.id), checked: !!partOn[u.id], style: 'width:auto', onchange: function () { partOn[u.id] = this.checked; } }), ' ' + u.name);
-      }));
+    var partLabel = partsPicker(ev ? ev.owner_id : S.me.user.id, partOn);
     // ToDoリストにも入れる（進捗を選ぶ）。ToDoから置いた予定は、下の「ToDoの状態」で変えるので、ここには出さない
     var todoSel = el('select', { name: 'todo_status', 'aria-label': 'ToDoリストの進捗' },
       [['', '入れない'], ['todo', '未着手'], ['doing', '進行中'], ['hold', '保留'], ['done', '完了']].map(function (o) { return el('option', { value: o[0], text: o[1] }); }));
@@ -1805,7 +1809,7 @@
       } else if (curKind() === 'work') {
         repeatHint.appendChild(document.createTextNode('毎月くり返す業務は、 '));
         repeatHint.appendChild(linkTo('「繰り返し業務」として登録', function () {
-          var pf = { title: title.value, tag: tag.value, start_time: timeVal(st), end_time: timeVal(et) };
+          var pf = { title: title.value, tag: tag.value, start_time: timeVal(st), end_time: timeVal(et), partOn: partOn };
           ov.close(); openSeriesForm(null, function () { load(); }, pf);
         }));
         repeatHint.appendChild(document.createTextNode(' すると、自動で毎月入ります。 '));
@@ -3687,7 +3691,7 @@
                   if (!window.confirm('「' + s.title + '」のルールを削除します。今日以降の自動作成分も消えます。よろしいですか？')) return;
                   api('series_delete', { body: { id: s.id } }).then(function () { toast('削除しました'); refresh(); load(); }).catch(fail);
                 } })) : null),
-            el('div', { class: 'hint', text: '次回: ' + (s.next.length ? s.next.map(function (n) { return n.start === n.end ? mdw(n.start) : mdw(n.start) + '〜' + mdw(n.end); }).join(' / ') : 'なし') + '　登録者: ' + s.owner_name })));
+            el('div', { class: 'hint', text: '次回: ' + (s.next.length ? s.next.map(function (n) { return n.start === n.end ? mdw(n.start) : mdw(n.start) + '〜' + mdw(n.end); }).join(' / ') : 'なし') + '　登録者: ' + s.owner_name + (s.participants.length ? '　一緒にやる人: ' + s.participants.map(function (u) { return u.name; }).join('・') : '') })));
         });
         body.appendChild(el('div', { class: 'actions' }, el('button', { class: 'btn primary', type: 'button', text: '＋ ルールを追加', onclick: function () { openSeriesForm(null, function () { refresh(); load(); }); } }),
           el('button', { class: 'btn', type: 'button', text: '閉じる', onclick: function () { ov.close(); } })));
@@ -3698,6 +3702,11 @@
 
   function openSeriesForm(s, done, prefill) {
     var pf = prefill || {};
+    // 一緒にやる人: ここで選ぶと、このルールから作られる毎回の予定に入る（予定の入力画面で選んでから来たときは、引き継ぐ）
+    var partOn = pf.partOn || {};
+    (s && s.participants || []).forEach(function (u) { partOn[u.id] = true; });
+    var parts = partsPicker(s ? s.owner_id : S.me.user.id, partOn);
+    parts.hidden = S.me.users.length < 2;
     var typeSel = el('select', { name: 'rule_type' }, Object.keys(RULE_NAMES).map(function (k) { return el('option', { value: k, text: RULE_NAMES[k], selected: s && s.rule_type === k }); }));
     var title = el('input', { name: 'title', maxlength: '100', required: true, value: s ? s.title : (pf.title || '') });
     var tag = el('select', { name: 'tag' }, S.me.work_tags.map(function (t) { return el('option', { value: t, text: t, selected: s ? s.tag === t : (pf.tag && S.me.work_tags.indexOf(pf.tag) >= 0 ? t === pf.tag : t === '定例業務') }); }));
@@ -3744,6 +3753,7 @@
       var b = { id: s ? s.id : null, title: title.value, tag: tag.value, rule_type: typeSel.value, start_time: timeVal(st), end_time: timeVal(et), todo_auto: autoTodo.checked };
       fields.querySelectorAll('input,select').forEach(function (n) { b[n.name] = n.type === 'checkbox' ? n.checked : n.value; });
       b.start_time = timeVal(st); b.end_time = timeVal(et);
+      b.participants = Array.prototype.map.call(parts.querySelectorAll('input:checked'), function (n) { return +n.value; });
       return b;
     }
     function schedule() { clearTimeout(timer); timer = setTimeout(showPreview, 250); }
@@ -3776,6 +3786,7 @@
       el('div', { class: 'row' }, el('label', null, 'ルールの種類', typeSel), el('label', null, '分類', tag)),
       fields,
       el('div', { class: 'row' }, el('label', null, '開始時刻（任意）', st), el('label', null, '終了時刻（任意）', et)),
+      parts,
       el('label', { class: 'check' }, autoTodo, '毎回、ToDoリストにも入れる（実施日の約2週間前に「未着手」で入り、期限日はその回の日付。ToDoを完了にすると、その回に取り消し線）'),
       el('h4', { style: 'margin:4px 0 0', text: 'この設定で作られる予定（今月から8か月分）' }), preview, err,
       el('div', { class: 'actions' }, el('button', { class: 'btn', type: 'button', text: 'キャンセル', onclick: function () { ov.close(); } }), el('button', { class: 'btn primary', type: 'submit', text: '保存' })));

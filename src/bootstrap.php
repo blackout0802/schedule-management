@@ -333,6 +333,11 @@ function migrate_schema(): void
     } catch (PDOException $e) {
         db()->exec("ALTER TABLE events ADD COLUMN participants VARCHAR(500) NOT NULL DEFAULT ''");
     }
+    try { // 繰り返し業務のルールの「一緒にやる社員」（作られる各回の予定に写す。events.participants と同じ形）。SCHEMA_VERSION 39
+        db()->query('SELECT participants FROM series LIMIT 1')->fetchAll();
+    } catch (PDOException $e) {
+        db()->exec("ALTER TABLE series ADD COLUMN participants VARCHAR(500) NOT NULL DEFAULT ''");
+    }
     try { // ToDo を早めに完了して、終了日を完了日に縮めたときの、元の終了日（完了を取り消したら戻す）。SCHEMA_VERSION 31
         db()->query('SELECT end_before_done FROM events LIMIT 1')->fetchAll();
     } catch (PDOException $e) {

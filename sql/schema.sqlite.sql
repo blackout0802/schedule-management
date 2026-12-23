@@ -36,6 +36,7 @@ CREATE TABLE IF NOT EXISTS series (
   todo_auto INTEGER NOT NULL DEFAULT 0,
   p_interval INTEGER NOT NULL DEFAULT 1,
   p_anchor TEXT NULL,
+  participants VARCHAR(500) NOT NULL DEFAULT '',
   created_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS events (
