@@ -54,10 +54,11 @@
     key: [['circle', { cx: '8', cy: '12', r: '3.8' }], ['path', { d: 'M11.8 12H21M18 12v3M21 12v2.4' }]],
     yen: [['path', { d: 'M6 4l6 8 6-8M12 12v8M7.5 13.5h9M7.5 17h9' }]],
     doc: [['path', { d: 'M6 3h8l4 4v14H6z' }], ['path', { d: 'M14 3v4h4M9 12h6M9 16h6' }]],
+    docCheck: [['path', { d: 'M6 3h8l4 4v14H6z' }], ['path', { d: 'M14 3v4h4M9 14l2.2 2.2L15.2 12' }]],
     clock: [['circle', { cx: '12', cy: '12', r: '8.5' }], ['path', { d: 'M12 7.5V12l3 2' }]],
     app: [['rect', { x: '4', y: '4', width: '7', height: '7', rx: '1.5' }], ['rect', { x: '13', y: '4', width: '7', height: '7', rx: '1.5' }], ['rect', { x: '4', y: '13', width: '7', height: '7', rx: '1.5' }], ['rect', { x: '13', y: '13', width: '7', height: '7', rx: '1.5' }]]
   };
-  var APP_ICON = { schedule: 'calendar', password: 'key', payroll: 'yen', invoice: 'doc', kinmuhyo: 'clock' };
+  var APP_ICON = { schedule: 'calendar', password: 'key', payroll: 'yen', invoice: 'doc', paperwork: 'docCheck', kinmuhyo: 'clock' };
   function icon(appId) {
     var NS = 'http://www.w3.org/2000/svg';
     var svg = document.createElementNS(NS, 'svg');

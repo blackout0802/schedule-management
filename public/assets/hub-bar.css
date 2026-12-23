@@ -7,8 +7,8 @@
   --hb-band: #2a2b30; --hb-band-ink: #fff; --hb-band-muted: #c9c8c3; --hb-band-line: rgba(255, 255, 255, .28);
   --hb-surface: #fff; --hb-surface-2: #e9e8e3; --hb-ink: #26272b; --hb-muted: #66676c; --hb-line: #d8d7d2;
   --hb-gold: #c19a55; --hb-danger: #c0392b; --hb-frame: #fff; --hb-shadow: rgba(30, 30, 34, .16); --hb-ph-ink: #2a2b30;
-  --hb-ph-1: #cfdde6; --hb-ph-2: #ead6d8; --hb-ph-3: #eee0bd; --hb-ph-4: #ddd6e8; --hb-ph-5: #d3e3d2;
-  --hb-ln-1: #8eaec3; --hb-ln-2: #c99aa0; --hb-ln-3: #c9ad6a; --hb-ln-4: #a597bf; --hb-ln-5: #8fb38d;
+  --hb-ph-1: #cfdde6; --hb-ph-2: #ead6d8; --hb-ph-3: #eee0bd; --hb-ph-4: #ddd6e8; --hb-ph-5: #d3e3d2; --hb-ph-6: #cfe0dc;
+  --hb-ln-1: #8eaec3; --hb-ln-2: #c99aa0; --hb-ln-3: #c9ad6a; --hb-ln-4: #a597bf; --hb-ln-5: #8fb38d; --hb-ln-6: #7ba79d;
   --hb-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Noto Sans JP", Meiryo, sans-serif;
   --hb-mincho: "Hiragino Mincho ProN", "Yu Mincho", "YuMincho", "Noto Serif JP", serif;
   --hb-app: var(--hb-gold); --hb-app-line: var(--hb-gold);
@@ -31,6 +31,7 @@
 .hb[data-app="payroll"], .hb [data-app="payroll"] { --hb-app: var(--hb-ph-3); --hb-app-line: var(--hb-ln-3); }
 .hb[data-app="invoice"], .hb [data-app="invoice"] { --hb-app: var(--hb-ph-4); --hb-app-line: var(--hb-ln-4); }
 .hb[data-app="kinmuhyo"], .hb [data-app="kinmuhyo"] { --hb-app: var(--hb-ph-5); --hb-app-line: var(--hb-ln-5); }
+.hb[data-app="paperwork"], .hb [data-app="paperwork"] { --hb-app: var(--hb-ph-6); --hb-app-line: var(--hb-ln-6); }
 
 .hb *, .hb *::before, .hb *::after { box-sizing: border-box; }
 .hb.hb-sticky { position: sticky; top: 0; z-index: 40; }
