@@ -54,7 +54,7 @@ const PORTAL = 'https://portal.skym.ink/public/';
   await p.goto(BASE + 'index.php'); await p.waitForSelector('.cal');
   await p.click('#btn-apps'); l = await links(p);
   await p.screenshot({ path: 'appnav-pc.png', clip: { x: 0, y: 0, width: 760, height: 360 } });
-  ok('経理の人には、給与計算・請求書も出る', JSON.stringify(l.map(x => x.id)) === '["portal","kinmuhyo","password","payroll","invoice"]' && l[3].href === 'https://payroll.skym.ink/' && l[4].href === 'https://skym.ink/invoice/', l);
+  ok('経理の人には、給与計算・請求書・注文書・契約書も出る', JSON.stringify(l.map(x => x.id)) === '["portal","kinmuhyo","password","payroll","invoice","paperwork"]' && l[3].href === 'https://payroll.skym.ink/' && l[4].href === 'https://skym.ink/invoice/' && l[5].href === 'https://skym.ink/paperwork/public/sso.php', l);
   await Promise.all([p.waitForURL(PORTAL), p.click('.hb-sw-list a:not([data-app])')]);
   ok('アプリの一覧（Hub）を押すと、Hub へ移る', p.url() === PORTAL, p.url());
 
@@ -62,7 +62,7 @@ const PORTAL = 'https://portal.skym.ink/public/';
   await p.goto(BASE + 'index.php#settings'); await p.waitForSelector('.settings-page');
   ok('設定のページの上の帯にも、アプリ名 ▾', await p.locator('#btn-apps').isVisible());
   await p.click('#btn-apps');
-  ok('設定のページでも開いて、同じリンク', JSON.stringify((await links(p)).map(x => x.id)) === '["portal","kinmuhyo","password","payroll","invoice"]');
+  ok('設定のページでも開いて、同じリンク', JSON.stringify((await links(p)).map(x => x.id)) === '["portal","kinmuhyo","password","payroll","invoice","paperwork"]');
   await p.click('.settings-page > h2');
   ok('設定のページでも、外を押すと閉じる', await sw(p).isHidden());
   await p.goto(BASE + 'index.php#annual'); await p.waitForSelector('#insp-btn.on');

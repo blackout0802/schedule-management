@@ -44,6 +44,7 @@ function app_config(): array
                 ['id' => 'password', 'name' => 'パスワード管理', 'url' => 'https://password-manager.skym.ink/public/', 'for' => 'all', 'sso' => 'https://password-manager.skym.ink/public/sso.php'],
                 ['id' => 'payroll', 'name' => '給与計算', 'url' => 'https://payroll.skym.ink/', 'for' => 'accounting'],
                 ['id' => 'invoice', 'name' => '請求書', 'url' => 'https://skym.ink/invoice/', 'for' => 'accounting'],
+                ['id' => 'paperwork', 'name' => '注文書・契約書', 'url' => 'https://skym.ink/paperwork/', 'for' => 'accounting', 'sso' => 'https://skym.ink/paperwork/public/sso.php'], // 2026-12-23 Hub v0.14.0 で追加
             ],
         ];
         $cfg = array_merge($defaults, require $file);
