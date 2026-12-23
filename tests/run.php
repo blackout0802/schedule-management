@@ -1630,6 +1630,27 @@ check('繰り返し: ルールの件名を変えると、その回のToDoの件�
 delete_series($serId);
 q('DELETE FROM events WHERE todo_id = ?', [$occTodo['id']]); q('DELETE FROM todos WHERE id = ?', [$occTodo['id']]);
 
+// ---- 繰り返し業務のルールの「一緒にやる人」（作られる各回の予定に写る）----
+q('INSERT INTO series (owner_id,title,tag,rule_type,p_day,p_day2,p_nth,p_weekday,p_count,shift,bizonly,start_time,end_time,participants,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)', [$a['id'], '一緒にやる繰り返し', '定例業務', 'day', 20, null, null, null, null, 'none', 0, '', '', (string)$b['id'], now_str()]);
+$sidP = (int)db()->lastInsertId();
+materialize_series($sidP);
+$partsOf = function () use ($sidP) { return array_values(array_unique(array_column(rows('SELECT participants FROM events WHERE series_id = ? AND detached = 0', [$sidP]), 'participants'))); };
+check('繰り返しの一緒にやる人: 作られる毎回の予定に入る', $partsOf(), [(string)$b['id']]);
+$occP = row('SELECT * FROM events WHERE series_id = ? ORDER BY start_date DESC LIMIT 1', [$sidP]);
+check('繰り返しの一緒にやる人: 選んだ人の「自分」の表示に出る。選ばれていない人には出ない', array_map(function ($u) use ($occP) {
+    return in_array('一緒にやる繰り返し', array_column(list_events($u, $occP['start_date'], $occP['end_date'], 'team', ['who' => (int)$u['id']]), 'title'), true);
+}, [$b, $admin]), [true, false]);
+check('繰り返しの一緒にやる人: もう一度実行しても、書き換えは起きない', materialize_series($sidP), 0);
+q('UPDATE events SET detached = 1 WHERE id = ?', [$occP['id']]); // 個別に編集した回
+q('UPDATE series SET participants = ? WHERE id = ?', ['', $sidP]);
+materialize_series($sidP);
+check('繰り返しの一緒にやる人: ルールで外すと、毎回の予定からも外れる。個別に編集した回は変わらない', [$partsOf(), row('SELECT participants FROM events WHERE id = ?', [$occP['id']])['participants']], [[''], (string)$b['id']]);
+delete_series($sidP); q('DELETE FROM events WHERE title = ?', ['一緒にやる繰り返し']);
+$svIn = function (array $x) use ($a) { return validate_series_input($x + ['rule_type' => 'last_bizday', 'title' => 'x'], (int)$a['id']); };
+check('繰り返しの一緒にやる人: 持ち主・重複は除く。送られてこなければ、いまのまま（null）', [$svIn(['participants' => [(int)$b['id'], (int)$a['id'], (int)$b['id']]])[0]['participants'], $svIn(['participants' => []])[0]['participants'], $svIn([])[0]['participants']], [(string)$b['id'], '', null]);
+check('繰り返しの一緒にやる人: いない人は選べない', $svIn(['participants' => [999999]])[1], '一緒にやる人に選べない人が含まれています。');
+check('繰り返しの一緒にやる人: 変更の履歴に、名前で残る', [series_audit_detail(['title' => 'x', 'participants' => ''], ['title' => 'x'], (string)$b['id']), series_audit_detail(['title' => 'x', 'participants' => ''], ['title' => 'x'], '')], ['一緒にやる人 （なし） → ' . $b['name'], 'ルールを変更']);
+
 // ---- 繰り返し業務の「毎回ToDoにも入れる」----
 q('INSERT INTO series (owner_id,title,tag,rule_type,p_day,p_day2,p_nth,p_weekday,p_count,shift,bizonly,start_time,end_time,todo_auto,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)', [$a['id'], '毎月の自動ToDo', '定例業務', 'day', (int)date('j', strtotime('+3 days')) , null, null, null, null, 'none', 0, '', '', 1, now_str()]);
 $sidA = (int)db()->lastInsertId();

@@ -269,6 +269,7 @@ function materialize_series(int $seriesId, ?BizCalendar $cal = null, int $months
     $changed = 0;
     $thisMonth = date('Y-m');
     $leave = owner_leave_days((int)$s['owner_id']);
+    $parts = (string)($s['participants'] ?? ''); // 一緒にやる社員（ルールで選んだ人を、各回の予定に写す）
     foreach (series_preview($s, $monthsAhead, $cal) as $p) {
         $ym = $p['ym'];
         if ($p['start'] !== null && $s['rule_type'] === 'weekly') { // 毎週・隔週は、本人が休みの日なら、その回だけ作らない（別の日へは動かさない）
@@ -294,9 +295,9 @@ function materialize_series(int $seriesId, ?BizCalendar $cal = null, int $months
         if ($ev) {
             if ($ev['start_date'] !== $p['start'] || $ev['end_date'] !== $p['end'] || $ev['title'] !== $s['title']
                 || $ev['tag'] !== $s['tag'] || $ev['start_time'] !== $s['start_time'] || $ev['end_time'] !== $s['end_time']
-                || (int)$ev['owner_id'] !== (int)$s['owner_id']) {
-                q('UPDATE events SET owner_id=?, title=?, tag=?, start_date=?, end_date=?, start_time=?, end_time=?, updated_at=? WHERE id=?', [
-                    $s['owner_id'], $s['title'], $s['tag'], $p['start'], $p['end'], $s['start_time'], $s['end_time'], now_str(), $ev['id'],
+                || (string)($ev['participants'] ?? '') !== $parts || (int)$ev['owner_id'] !== (int)$s['owner_id']) {
+                q('UPDATE events SET owner_id=?, title=?, tag=?, start_date=?, end_date=?, start_time=?, end_time=?, participants=?, updated_at=? WHERE id=?', [
+                    $s['owner_id'], $s['title'], $s['tag'], $p['start'], $p['end'], $s['start_time'], $s['end_time'], $parts, now_str(), $ev['id'],
                 ]);
                 if (($ev['todo_id'] ?? null) !== null) { // その回に結びついた ToDo の件名・分類も、ルールに合わせる（自動で作ったものは、期限日も、その回の日付に）
                     q('UPDATE todos SET title = ?, tag = ? WHERE id = ? AND owner_id = ?', [$s['title'], $s['tag'], $ev['todo_id'], $s['owner_id']]);
@@ -307,10 +308,10 @@ function materialize_series(int $seriesId, ?BizCalendar $cal = null, int $months
                 $changed++;
             }
         } elseif ($ym >= $thisMonth) {
-            q('INSERT INTO events (owner_id,title,kind,tag,start_date,end_date,start_time,end_time,note,family_shared,series_id,ym,detached,created_by,created_at,updated_at)
-               VALUES (?,?,?,?,?,?,?,?,?,0,?,?,0,?,?,?)', [
+            q('INSERT INTO events (owner_id,title,kind,tag,start_date,end_date,start_time,end_time,note,family_shared,participants,series_id,ym,detached,created_by,created_at,updated_at)
+               VALUES (?,?,?,?,?,?,?,?,?,0,?,?,?,0,?,?,?)', [
                 $s['owner_id'], $s['title'], 'work', $s['tag'], $p['start'], $p['end'], $s['start_time'], $s['end_time'], '',
-                $seriesId, $ym, $s['owner_id'], now_str(), now_str(),
+                $parts, $seriesId, $ym, $s['owner_id'], now_str(), now_str(),
             ]);
             $changed++;
         }

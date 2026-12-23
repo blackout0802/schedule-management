@@ -38,6 +38,7 @@ CREATE TABLE IF NOT EXISTS series (
   todo_auto TINYINT NOT NULL DEFAULT 0,
   p_interval INT NOT NULL DEFAULT 1,
   p_anchor DATE NULL,
+  participants VARCHAR(500) NOT NULL DEFAULT '',
   created_at DATETIME NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
