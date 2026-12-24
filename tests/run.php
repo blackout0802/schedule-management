@@ -33,15 +33,17 @@ function check(string $name, $actual, $expected): void
 }
 
 // ---- 休みの分類 ----
-check('休みの分類の並び', cfg('off_tags'), ['有給', '調整休', '欠勤', '午前半休', '午後半休']);
+check('休みの分類の並び', cfg('off_tags'), ['調整休', '有給', '欠勤', '午前半休', '午後半休']);
 $legacyCfg = $tmp . '/legacy.php';
 file_put_contents($legacyCfg, "<?php return ['db' => ['dsn' => 'sqlite::memory:'], 'off_tags' => ['有給', '午前半休', '午後半休', 'その他の休み']];");
 $custom = $tmp . '/custom.php';
 file_put_contents($custom, "<?php return ['db' => ['dsn' => 'sqlite::memory:'], 'off_tags' => ['有給', '特別休暇']];");
 $prevCfg = $tmp . '/prev.php';
 file_put_contents($prevCfg, "<?php return ['db' => ['dsn' => 'sqlite::memory:'], 'off_tags' => ['有給', '調整休', '午前半休', '午後半休']];");
-$newOff = ['有給', '調整休', '欠勤', '午前半休', '午後半休'];
-foreach ([[$legacyCfg, $newOff], [$prevCfg, $newOff], [$custom, ['有給', '特別休暇']]] as [$f, $want]) {
+$prev2Cfg = $tmp . '/prev2.php';
+file_put_contents($prev2Cfg, "<?php return ['db' => ['dsn' => 'sqlite::memory:'], 'off_tags' => ['有給', '調整休', '欠勤', '午前半休', '午後半休']];"); // v1.127.0 までの初期値
+$newOff = ['調整休', '有給', '欠勤', '午前半休', '午後半休'];
+foreach ([[$legacyCfg, $newOff], [$prevCfg, $newOff], [$prev2Cfg, $newOff], [$custom, ['有給', '特別休暇']]] as [$f, $want]) {
     $out = trim((string)shell_exec('SCHEDULE_CONFIG=' . escapeshellarg($f) . ' ' . escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg('require ' . var_export(__DIR__ . '/../src/bootstrap.php', true) . '; echo json_encode(cfg("off_tags"), JSON_UNESCAPED_UNICODE);')));
     check('古い初期値の config は新しい並びになり、自分で変えた分類は保たれる(' . basename($f) . ')', json_decode($out, true), $want);
 }
@@ -191,7 +193,7 @@ q("INSERT INTO events (owner_id,title,kind,tag,start_date,end_date,created_by,cr
 migrate_data();
 check('旧名称の休みが調整休になる', row("SELECT tag FROM events WHERE title = '旧データ'")['tag'], '調整休');
 [$dT] = validate_event_input(['kind' => 'off', 'title' => 'x', 'tag' => 'ありえない分類', 'start' => $today], $a);
-check('不明な分類の休みは先頭(有給)になる', $dT['tag'], '有給');
+check('不明な分類の休みは先頭(調整休)になる', $dT['tag'], '調整休'); // v1.127.1 で先頭を有給から調整休に変えた
 [$dT2] = validate_event_input(['kind' => 'off', 'title' => 'x', 'tag' => '調整休', 'start' => $today], $a);
 check('調整休を選べる', $dT2['tag'], '調整休');
 
@@ -528,7 +530,7 @@ $mkOff($sumO, '有給', '2026-11-17', '2026-11-18');            // 他人の休�
 $s1 = month_summary($sumU, '2026-11');
 check('月のまとめ: 休みの日数（半休は同じ日でも1日まで・土日祝は数えない）', $s1['off_days'], 6.0);
 check('月のまとめ: 出勤日 = 営業日 - 休みの日', $s1['work_days'], 13.0);
-check('月のまとめ: 分類ごとの内訳（有給・調整休・欠勤・午前半休・午後半休の順）', array_column($s1['by_tag'], 'days', 'tag'), ['有給' => 4.0, '欠勤' => 1.0, '午前半休' => 0.5, '午後半休' => 0.5]);
+check('月のまとめ: 分類ごとの内訳（調整休・有給・欠勤・午前半休・午後半休の順）', array_column($s1['by_tag'], 'days', 'tag'), ['有給' => 4.0, '欠勤' => 1.0, '午前半休' => 0.5, '午後半休' => 0.5]);
 $mkOff($sumU, '有給', '2026-10-30', '2026-11-03');            // 月をまたぐ → 11月の分だけ（11/2 は上と重なる）
 check('月のまとめ: 月をまたぐ休みは、その月の分だけ（同じ日・同じ分類は1日まで）', [month_summary($sumU, '2026-11')['off_days'], array_column(month_summary($sumU, '2026-11')['by_tag'], 'days', 'tag')['有給']], [6.0, 4.0]);
 check('月のまとめ: 別の月には影響しない', month_summary($sumU, '2026-10')['off_days'], 1.0);
@@ -1239,7 +1241,7 @@ check('種類変更: プライベートにした予定は、本人には見え�
 $k3 = $chg($k2, $a, 'work', ['tag' => '全体会議', 'family_shared' => 0]);
 check('種類変更: プライベート→業務（分類を選べる・家族への共有は共有しない）', [$k3['kind'], $k3['tag'], (int)$k3['family_shared']], ['work', '全体会議', 0]);
 check('種類変更: 業務になった予定は、全員に見える', in_array('種類を変える予定', array_column(list_events($b, $kd, $kd, 'team'), 'title'), true), true);
-check('種類変更: 不正な分類は、その種類の既定に直る', $chg($k3, $a, 'off', ['tag' => '全体会議'])['tag'], '有給');
+check('種類変更: 不正な分類は、その種類の既定に直る', $chg($k3, $a, 'off', ['tag' => '全体会議'])['tag'], '調整休');
 // 繰り返しの1回分の種類を変えると、個別の予定になる
 q("INSERT INTO series (owner_id,title,tag,rule_type,p_day,shift,created_at) VALUES (?,?,?,?,?,?,?)", [$a['id'], '種類変更の繰り返し', '定例業務', 'day', 5, 'none', now_str()]);
 $sidK = (int)db()->lastInsertId(); materialize_series($sidK);
