@@ -9,7 +9,7 @@ const BASE = 'http://127.0.0.1:8099/';
   const setStart = async (v) => { await p.fill(S, v); await p.press(S, 'Tab'); };
   await p.keyboard.press('n'); await p.waitForSelector('.modal input[name=title]');
   ok('業務の分類の初期値は「個人作業」', (await p.inputValue('.modal select[name=tag]')) === '個人作業', await p.inputValue('.modal select[name=tag]'));
-  await p.click('.modal label.off'); ok('休みにすると、分類は、休みの先頭（有給）', (await p.inputValue('.modal select[name=tag]')) === '有給');
+  await p.click('.modal label.off'); ok('休みにすると、分類は、休みの先頭（調整休）', (await p.inputValue('.modal select[name=tag]')) === '調整休');
   await p.click('.modal label.work'); ok('休みから業務に戻すと、分類は、また「個人作業」', (await p.inputValue('.modal select[name=tag]')) === '個人作業', await p.inputValue('.modal select[name=tag]'));
   ok('業務の予定では、分類の欄は出ない。休みでは出る（有給などを選ぶ）', !(await p.locator('.modal select[name=tag]').isVisible()) && await (async () => { await p.click('.modal label.off'); const v = await p.locator('.modal select[name=tag]').isVisible(); await p.click('.modal label.work'); return v; })());
   for (const [w, h] of [[1920, 870], [1366, 650]]) { // スクロールせずに、予定の入力の全部が見える（保存ボタンまで）
